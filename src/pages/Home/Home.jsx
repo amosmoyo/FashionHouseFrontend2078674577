@@ -5,11 +5,15 @@ import Navbar from '../../components/Navbar/Navbar';
 import Footer from '../../components/Footer/Footer';
 import './Home.css';
 
-/* ── Static category data ── */
+/* ── Static category data ──
+   productId maps to a real mock product (1–6) for the detail page link.
+   Items without productId fall back to /shop.
+── */
 const categories = {
   men: [
     {
       id: 1,
+      productId: 2,
       name: 'Tailored Gold Suit',
       desc: 'Bespoke Italian wool with gold threading.',
       price: 'KES 320,000',
@@ -17,13 +21,14 @@ const categories = {
       badge: '-15%',
       img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=800',
     },
-    { id: 2, name: 'Heritage Loafers', desc: 'Hand-burnished calfskin leather.', price: 'KES 115,000', img: null },
-    { id: 3, name: 'Silk-Lined Overcoat', desc: 'Double-faced cashmere with silk lining.', price: 'KES 420,000', img: null },
+    { id: 2, productId: 3, name: 'Heritage Loafers', desc: 'Hand-burnished calfskin leather.', price: 'KES 115,000', img: null },
+    { id: 3, productId: 5, name: 'Silk-Lined Overcoat', desc: 'Double-faced cashmere with silk lining.', price: 'KES 420,000', img: null },
     { id: 4, name: 'Pima Cotton Shirt', desc: 'Sustainably sourced fine-weave cotton.', price: 'KES 31,000', img: null },
   ],
   women: [
     {
       id: 5,
+      productId: 6,
       name: 'Evening Silk Gown',
       desc: 'Fluid silk-satin with hand-draped details.',
       price: 'KES 240,000',
@@ -31,8 +36,8 @@ const categories = {
       badge: '-20%',
       img: 'https://images.unsplash.com/photo-1539109136881-3be06109e7c6?auto=format&fit=crop&q=80&w=800',
     },
-    { id: 6, name: 'Aurelia Clutch', desc: 'Pebbled leather with gold hardware.', price: 'KES 156,000', img: null },
-    { id: 7, name: 'Heritage Scarf', desc: 'Hand-rolled edges, 100% mulberry silk.', price: 'KES 45,500', img: null },
+    { id: 6, productId: 1, name: 'Aurelia Clutch', desc: 'Pebbled leather with gold hardware.', price: 'KES 156,000', img: null },
+    { id: 7, productId: 4, name: 'Heritage Scarf', desc: 'Hand-rolled edges, 100% mulberry silk.', price: 'KES 45,500', img: null },
     { id: 8, name: 'Power Blazer', desc: 'Structured fit with gold-tone buttons.', price: 'KES 201,500', img: null },
   ],
   kids: [
@@ -52,6 +57,7 @@ const categories = {
   accessories: [
     {
       id: 13,
+      productId: 1,
       name: 'Hand-Stitched Pouch',
       desc: 'Full-grain Italian calf leather.',
       price: 'KES 71,500',
@@ -59,6 +65,7 @@ const categories = {
     },
     {
       id: 14,
+      productId: 4,
       name: 'Solid Gold Studs',
       desc: '18k brushed gold with ethical gems.',
       price: 'KES 185,250',
@@ -71,26 +78,29 @@ const categories = {
   ],
 };
 
-const ProductCard = ({ item }) => (
-  <div className="hp-product-card">
-    <div className="hp-product-img">
-      {item.img ? (
-        <img src={item.img} alt={item.name} />
-      ) : (
-        <div className="hp-product-placeholder">
-          <span className="hp-placeholder-icon">&#xe40d;</span>
-        </div>
-      )}
-      {item.badge && <span className="hp-product-badge">{item.badge}</span>}
-    </div>
-    <h4 className="hp-product-name">{item.name}</h4>
-    <p className="hp-product-desc">{item.desc}</p>
-    <div className="hp-product-price">
-      <span className={item.oldPrice ? 'hp-price-sale' : 'hp-price'}>{item.price}</span>
-      {item.oldPrice && <span className="hp-price-old">{item.oldPrice}</span>}
-    </div>
-  </div>
-);
+const ProductCard = ({ item }) => {
+  const dest = item.productId ? `/product/${item.productId}` : '/shop';
+  return (
+    <Link to={dest} className="hp-product-card">
+      <div className="hp-product-img">
+        {item.img ? (
+          <img src={item.img} alt={item.name} />
+        ) : (
+          <div className="hp-product-placeholder">
+            <span className="hp-placeholder-icon">&#xe40d;</span>
+          </div>
+        )}
+        {item.badge && <span className="hp-product-badge">{item.badge}</span>}
+      </div>
+      <h4 className="hp-product-name">{item.name}</h4>
+      <p className="hp-product-desc">{item.desc}</p>
+      <div className="hp-product-price">
+        <span className={item.oldPrice ? 'hp-price-sale' : 'hp-price'}>{item.price}</span>
+        {item.oldPrice && <span className="hp-price-old">{item.oldPrice}</span>}
+      </div>
+    </Link>
+  );
+};
 
 const CategoryRow = ({ title, items }) => (
   <div className="hp-category-row">

@@ -313,6 +313,13 @@
 /* Product card */
 .hp-product-card {
   cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+
+.hp-product-card:hover {
+  opacity: 1;
 }
 
 .hp-product-img {

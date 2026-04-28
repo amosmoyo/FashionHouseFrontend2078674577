@@ -1,52 +1,60 @@
-import React, { useState } from 'react';
 import { LayoutDashboard, ShoppingBag, Users, Settings, LogOut, Package } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Navbar from '../../components/Navbar/Navbar';
 import Footer from '../../components/Footer/Footer';
-import Button from '../../components/Button/Button';
+import { useAuth } from '../../context/AuthContext';
 import './Dashboard.css';
 
 const Dashboard = () => {
-  // role could be 'admin', 'seller', 'customer'
-  const [role, setRole] = useState('seller'); 
+  const { role: jwtRole, user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  // Map JWT role values to sidebar keys
+  const roleKey = jwtRole === 'User' ? 'customer' : (jwtRole?.toLowerCase() || 'customer');
 
   const sidebarItems = {
     customer: [
-      { icon: <LayoutDashboard size={20} />, label: "Overview", active: true },
-      { icon: <ShoppingBag size={20} />, label: "My Orders" },
-      { icon: <Settings size={20} />, label: "Profile" },
+      { icon: <LayoutDashboard size={20} />, label: 'Overview', active: true },
+      { icon: <ShoppingBag size={20} />, label: 'My Orders' },
+      { icon: <Settings size={20} />, label: 'Profile' },
     ],
     seller: [
-      { icon: <LayoutDashboard size={20} />, label: "Analytics", active: true },
-      { icon: <Package size={20} />, label: "My Products" },
-      { icon: <ShoppingBag size={20} />, label: "Sales Log" },
-      { icon: <Settings size={20} />, label: "Shop Settings" },
+      { icon: <LayoutDashboard size={20} />, label: 'Analytics', active: true },
+      { icon: <Package size={20} />, label: 'My Products' },
+      { icon: <ShoppingBag size={20} />, label: 'Sales Log' },
+      { icon: <Settings size={20} />, label: 'Shop Settings' },
     ],
     admin: [
-      { icon: <LayoutDashboard size={20} />, label: "Global Stats", active: true },
-      { icon: <Users size={20} />, label: "User Management" },
-      { icon: <Package size={20} />, label: "Global Inventory" },
-      { icon: <Settings size={20} />, label: "System Config" },
-    ]
+      { icon: <LayoutDashboard size={20} />, label: 'Global Stats', active: true },
+      { icon: <Users size={20} />, label: 'User Management' },
+      { icon: <Package size={20} />, label: 'Global Inventory' },
+      { icon: <Settings size={20} />, label: 'System Config' },
+    ],
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
   };
 
   return (
     <div className="dashboard-page">
       <Navbar />
-      
+
       <main className="dashboard-container container">
         <aside className="dashboard-sidebar layer-low">
           <div className="sidebar-header">
-            <h2 className="role-label">{role} Portal</h2>
+            <h2 className="role-label">{roleKey} Portal</h2>
           </div>
-          
+
           <nav className="sidebar-nav">
-            {sidebarItems[role].map((item, idx) => (
+            {(sidebarItems[roleKey] || sidebarItems.customer).map((item, idx) => (
               <button key={idx} className={`sidebar-btn ${item.active ? 'active' : ''}`}>
                 {item.icon}
                 <span>{item.label}</span>
               </button>
             ))}
-            <button className="sidebar-btn logout">
+            <button className="sidebar-btn logout" onClick={handleLogout}>
               <LogOut size={20} />
               <span>Sign Out</span>
             </button>
@@ -55,21 +63,16 @@ const Dashboard = () => {
 
         <section className="dashboard-content">
           <header className="content-header">
-            <h1>Good morning, Eunike</h1>
-            <div className="role-switcher">
-              <button onClick={() => setRole('customer')}>Customer</button>
-              <button onClick={() => setRole('seller')}>Seller</button>
-              <button onClick={() => setRole('admin')}>Admin</button>
-            </div>
+            <h1>Good morning, {user || 'there'}</h1>
           </header>
 
           <div className="stats-grid">
             <div className="stat-card layer-high">
-              <span>Total {role === 'customer' ? 'Spent' : 'Revenue'}</span>
+              <span>Total {roleKey === 'customer' ? 'Spent' : 'Revenue'}</span>
               <strong>KES 450,000</strong>
             </div>
             <div className="stat-card layer-high">
-              <span>{role === 'customer' ? 'Total Orders' : 'Active Listings'}</span>
+              <span>{roleKey === 'customer' ? 'Total Orders' : 'Active Listings'}</span>
               <strong>12</strong>
             </div>
             <div className="stat-card layer-high">

@@ -3,50 +3,164 @@ export const products = [
     id: 1,
     name: "Classic Silk Midi Dress",
     price: 18500,
+    oldPrice: null,
+    badge: null,
     category: "Women",
+    brand: "Kuluu Curated: Atelier K",
+    colorLabel: "Ivory Blush",
+    images: [
+      "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1539109136881-3be06109e7c6?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&q=80&w=800",
+    ],
     image: "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&q=80&w=800",
-    description: "Sophisticated silk dress with a tailored fit, perfect for evening editorial looks."
+    description:
+      "A study in effortless refinement. This midi dress is cut from pure mulberry silk with a fluid drape that moves with grace through every moment of the day — from morning light to evening candlelight.",
+    features: [
+      "100% mulberry silk with a fluid drape",
+      "Concealed side zip for a clean silhouette",
+      "Midi length for versatile styling",
+      "Dry clean only — treat with care",
+    ],
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Ivory Blush", "Midnight Navy", "Champagne"],
   },
   {
     id: 2,
     name: "Brushed Wool Overcoat",
     price: 32000,
+    oldPrice: null,
+    badge: null,
     category: "Men",
+    brand: "Kuluu Curated: Sartoria",
+    colorLabel: "Charcoal Grey",
+    images: [
+      "https://images.unsplash.com/photo-1544022613-e87ce71c8599?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1488161628813-04466f872be2?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1473632821124-e7a1b8b53cd8?auto=format&fit=crop&q=80&w=800",
+    ],
     image: "https://images.unsplash.com/photo-1544022613-e87ce71c8599?auto=format&fit=crop&q=80&w=800",
-    description: "A timeless charcoal overcoat crafted from premium Italian wool."
+    description:
+      "A timeless charcoal overcoat crafted from premium Italian wool. Structured shoulders, a clean peak lapel, and a full silk lining make this the definitive piece for the discerning gentleman.",
+    features: [
+      "Premium double-faced Italian wool",
+      "Full silk lining with Kuluu monogram",
+      "Peak lapel with gold-tone buttons",
+      "Dry clean only",
+    ],
+    sizes: ["S", "M", "L", "XL", "XXL"],
+    colors: ["Charcoal Grey", "Camel", "Midnight Black"],
   },
   {
     id: 3,
     name: "Leather Chelsea Boots",
     price: 14500,
+    oldPrice: null,
+    badge: null,
     category: "Shoes",
-    image: "https://images.unsplash.com/photo-1520639889413-5d5558c9738b?auto=format&fit=crop&q=80&w=800",
-    description: "Handcrafted leather boots with a sleek silhouette and durable sole."
+    brand: "Kuluu Curated: Heritage Cobble",
+    colorLabel: "Burnished Tan",
+    images: [
+      "https://images.unsplash.com/photo-1520639888713-7851133b1ed0?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1491553895911-0055eca6402d?auto=format&fit=crop&q=80&w=800",
+    ],
+    image: "https://images.unsplash.com/photo-1520639888713-7851133b1ed0?auto=format&fit=crop&q=80&w=800",
+    description:
+      "Handcrafted from full-grain calf leather by master cobblers, these Chelsea boots marry understated elegance with enduring construction. The elastic gore panels ensure a precise fit that improves with every wear.",
+    features: [
+      "Full-grain calfskin leather upper",
+      "Leather sole with rubber heel tap",
+      "Elasticated gore panels for easy wear",
+      "Hand-burnished finish — unique to each pair",
+    ],
+    sizes: ["38", "39", "40", "41", "42", "43", "44", "45"],
+    colors: ["Burnished Tan", "Midnight Black", "Deep Burgundy"],
   },
   {
     id: 4,
     name: "Minimalist Linen Blouse",
     price: 8900,
+    oldPrice: 11200,
+    badge: "-21%",
     category: "Women",
+    brand: "Kuluu Curated: Toile Studio",
+    colorLabel: "Ecru White",
+    images: [
+      "https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1539109136881-3be06109e7c6?auto=format&fit=crop&q=80&w=800",
+    ],
     image: "https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?auto=format&fit=crop&q=80&w=800",
-    description: "Breathable linen blouse designed for effortless everyday elegance."
+    description:
+      "Breathable linen blouse designed for effortless everyday elegance. The relaxed cut and natural texture speak to a considered slowness — a deliberate step back from the frenetic pace of modern dressing.",
+    features: [
+      "100% sustainably sourced Belgian linen",
+      "Relaxed fit with a curved hem",
+      "Mother-of-pearl button placket",
+      "Machine washable at 30°C",
+    ],
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Ecru White", "Sand Dune", "Sage Green"],
   },
   {
     id: 5,
     name: "Cotton Chino Trousers",
     price: 9500,
+    oldPrice: null,
+    badge: null,
     category: "Men",
+    brand: "Kuluu Curated: Sartoria",
+    colorLabel: "Stone Beige",
+    images: [
+      "https://images.unsplash.com/photo-1473963476477-744db9505889?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1488161628813-04466f872be2?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1544022613-e87ce71c8599?auto=format&fit=crop&q=80&w=800",
+    ],
     image: "https://images.unsplash.com/photo-1473963476477-744db9505889?auto=format&fit=crop&q=80&w=800",
-    description: "Versatile cotton chinos with a modern tapered fit."
+    description:
+      "Versatile cotton chinos with a modern tapered fit. Woven from a fine Egyptian cotton twill, these trousers carry a quiet authority that works equally in the boardroom and the weekend atelier.",
+    features: [
+      "100% Egyptian cotton twill",
+      "Modern tapered leg with a mid rise",
+      "Side and back welt pockets",
+      "Machine washable — easy care finish",
+    ],
+    sizes: ["28", "30", "32", "34", "36", "38"],
+    colors: ["Stone Beige", "Navy", "Olive"],
   },
   {
     id: 6,
     name: "Velvet Evening Gown",
     price: 24000,
+    oldPrice: 28000,
+    badge: "-14%",
     category: "Women",
+    brand: "Kuluu Curated: Atelier K",
+    colorLabel: "Deep Plum",
+    images: [
+      "https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&q=80&w=800",
+      "https://images.unsplash.com/photo-1539109136881-3be06109e7c6?auto=format&fit=crop&q=80&w=800",
+    ],
     image: "https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&q=80&w=800",
-    description: "Luxurious velvet gown with an asymmetrical neckline for a bold statement."
-  }
+    description:
+      "Luxurious stretch velvet gown with an asymmetrical neckline for a bold statement. The fabric catches light with every movement, commanding attention in the most elegant rooms.",
+    features: [
+      "Stretch silk-velvet with a rich pile",
+      "Asymmetric draped neckline",
+      "Built-in boning for structured support",
+      "Dry clean only — professional finishing recommended",
+    ],
+    sizes: ["XS", "S", "M", "L"],
+    colors: ["Deep Plum", "Onyx Black", "Emerald"],
+  },
 ];
 
 export const categories = ["All", "Men", "Women", "Shoes", "Kids"];

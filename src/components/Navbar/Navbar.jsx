@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { ShoppingBag, User, Bell, Menu, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import './Navbar.css';
 
 const Navbar = () => {
+  const { isAuthenticated } = useAuth();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -44,7 +46,7 @@ const Navbar = () => {
         <button className="nav-icon-btn" aria-label="Notifications">
           <Bell size={20} />
         </button>
-        <Link to="/login" className="nav-icon-btn" aria-label="Account">
+        <Link to={isAuthenticated ? '/dashboard' : '/login'} className="nav-icon-btn" aria-label="Account">
           <User size={20} />
         </Link>
       </div>
