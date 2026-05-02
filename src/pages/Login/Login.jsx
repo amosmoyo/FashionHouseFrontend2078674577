@@ -39,7 +39,7 @@ const Login = () => {
       if (!result.success) {
         setError(result.error);
       } else {
-        auth.login(result.token, firstName);
+        auth.login(result.token, firstName, { refreshToken: result.refreshToken, expiration: result.expiration });
         navigate('/');
       }
     }

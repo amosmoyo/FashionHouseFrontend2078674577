@@ -24,7 +24,7 @@ function App() {
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute redirectPath="/login">
+            <ProtectedRoute>
               <Dashboard />
             </ProtectedRoute>
           }

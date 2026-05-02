@@ -1,6 +1,6 @@
 import { products } from './mockData';
 
-const BASE_URL = 'http://192.168.8.99:32622/FashionHouseBackend/api';
+export const BASE_URL = 'http://192.168.8.99:32622/FashionHouseBackend/api';
 
 export const authApi = {
   async register({ email, password, firstName, lastName }) {
@@ -17,8 +17,53 @@ export const authApi = {
     return { success: true, message: data.message };
   },
 
+  async login({ email, password }) {
+    const response = await fetch(`${BASE_URL}/Auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      return { success: false, error: data.message || 'Invalid credentials' };
+    }
+    return { success: true, token: data.token, expiration: data.expiration, refreshToken: data.refreshToken };
+  },
+
+  async refreshToken({ token, refreshToken }) {
+    const response = await fetch(`${BASE_URL}/Auth/refresh-token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false };
+    }
+    return {
+      success: true,
+      token: data.data.token,
+      expiration: data.data.expiration,
+      refreshToken: data.data.refreshToken,
+    };
+  },
+
+  async revokeToken({ token, refreshToken }) {
+    // Fire-and-forget — don't block logout on this
+    fetch(`${BASE_URL}/Auth/revoke-token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => {});
+  },
+
   async getUsers({ page = 1, pageSize = 10, token }) {
-    //console.log('getUsers token:', token);
     const response = await fetch(
       `${BASE_URL}/Users?page=${page}&pageSize=${pageSize}`,
       { headers: { 'Authorization': `Bearer ${token}` } }
@@ -77,19 +122,6 @@ export const authApi = {
     }
     return { success: true, message: data.message };
   },
-
-  async login({ email, password }) {
-    const response = await fetch(`${BASE_URL}/Auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return { success: false, error: data.message || 'Invalid credentials' };
-    }
-    return { success: true, token: data.token, expiration: data.expiration };
-  },
 };
 
 // Simulated API calls
@@ -99,18 +131,18 @@ export const api = {
       setTimeout(() => resolve(products), 500);
     });
   },
-  
+
   getProductById: (id) => {
     return new Promise((resolve) => {
       const product = products.find(p => p.id === parseInt(id));
       setTimeout(() => resolve(product), 300);
     });
   },
-  
+
   getProductsByCategory: (category) => {
     return new Promise((resolve) => {
-      const filtered = category === 'All' 
-        ? products 
+      const filtered = category === 'All'
+        ? products
         : products.filter(p => p.category === category);
       setTimeout(() => resolve(filtered), 400);
     });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, decodeJwtRole } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
 import './AdminLogin.css';
 
@@ -23,17 +23,12 @@ const AdminLogin = () => {
       setError(result.error);
       return;
     }
-    const role = (() => {
-      try {
-        const payload = JSON.parse(atob(result.token.split('.')[1]));
-        return payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || payload.role;
-      } catch { return null; }
-    })();
-    if (role !== 'Admin') {
+    const role = decodeJwtRole(result.token);
+    if (role?.toLowerCase() !== 'admin') {
       setError('Access denied — this portal is for administrators only.');
       return;
     }
-    auth.login(result.token);
+    auth.login(result.token, null, { refreshToken: result.refreshToken, expiration: result.expiration });
     navigate('/dashboard');
   };
 

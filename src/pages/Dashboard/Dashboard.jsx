@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Users, Settings, LogOut,
   Package, CreditCard, TrendingUp, Bell, Search, User,
@@ -643,7 +643,7 @@ const UsersOverview = () => {
 };
 
 /* ── Admin dashboard layout ── */
-const AdminDashboard = ({ logout, navigate }) => {
+const AdminDashboard = ({ logout }) => {
   const [activeView, setActiveView] = useState('dashboard');
   const usersOpen = activeView.startsWith('users');
 
@@ -845,7 +845,7 @@ const AdminDashboard = ({ logout, navigate }) => {
           </div>
         </div>
 
-        <button className="db-sidebar-btn db-logout" onClick={() => { logout(); navigate('/'); }}>
+        <button className="db-sidebar-btn db-logout" onClick={() => logout()}>
           <LogOut size={18} />
           <span>Sign Out</span>
         </button>
@@ -859,7 +859,7 @@ const AdminDashboard = ({ logout, navigate }) => {
 };
 
 /* ── Seller / Customer simple layout ── */
-const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
+const SimpleDashboard = ({ roleKey, user, logout }) => {
   const config = sidebarConfig[roleKey] || sidebarConfig.customer;
   const [activeNav, setActiveNav] = useState(config.nav[0]?.key);
 
@@ -882,7 +882,7 @@ const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
             </button>
           ))}
         </nav>
-        <button className="db-sidebar-btn db-logout" onClick={() => { logout(); navigate('/'); }}>
+        <button className="db-sidebar-btn db-logout" onClick={() => logout()}>
           <LogOut size={18} />
           <span>Sign Out</span>
         </button>
@@ -928,15 +928,15 @@ const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
 /* ── Root export ── */
 const Dashboard = () => {
   const { role: jwtRole, user, logout } = useAuth();
-  const navigate = useNavigate();
+
 
   const roleKey = jwtRole === 'User' ? 'customer' : (jwtRole?.toLowerCase() || 'customer');
 
   if (roleKey === 'admin') {
-    return <AdminDashboard logout={logout} navigate={navigate} />;
+    return <AdminDashboard logout={logout} />;
   }
 
-  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} navigate={navigate} />;
+  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} />;
 };
 
 export default Dashboard;
