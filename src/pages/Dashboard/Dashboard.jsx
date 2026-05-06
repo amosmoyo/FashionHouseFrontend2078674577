@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Users, Settings, LogOut,
   Package, CreditCard, TrendingUp, Bell, Search, User,
@@ -227,7 +227,9 @@ const ManageUsersView = () => {
     setLoading(true);
     setError(null);
     try {
+
       const result = await authApi.getUsers({ page: p, pageSize, token });
+      
       if (result.success) {
         setUsers(result.data);
         setTotalCount(result.totalCount);
@@ -643,7 +645,7 @@ const UsersOverview = () => {
 };
 
 /* ── Admin dashboard layout ── */
-const AdminDashboard = ({ logout }) => {
+const AdminDashboard = ({ logout, navigate }) => {
   const [activeView, setActiveView] = useState('dashboard');
   const usersOpen = activeView.startsWith('users');
 
@@ -845,7 +847,7 @@ const AdminDashboard = ({ logout }) => {
           </div>
         </div>
 
-        <button className="db-sidebar-btn db-logout" onClick={() => logout()}>
+        <button className="db-sidebar-btn db-logout" onClick={() => { logout(); navigate('/'); }}>
           <LogOut size={18} />
           <span>Sign Out</span>
         </button>
@@ -859,7 +861,7 @@ const AdminDashboard = ({ logout }) => {
 };
 
 /* ── Seller / Customer simple layout ── */
-const SimpleDashboard = ({ roleKey, user, logout }) => {
+const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
   const config = sidebarConfig[roleKey] || sidebarConfig.customer;
   const [activeNav, setActiveNav] = useState(config.nav[0]?.key);
 
@@ -882,7 +884,7 @@ const SimpleDashboard = ({ roleKey, user, logout }) => {
             </button>
           ))}
         </nav>
-        <button className="db-sidebar-btn db-logout" onClick={() => logout()}>
+        <button className="db-sidebar-btn db-logout" onClick={() => { logout(); navigate('/'); }}>
           <LogOut size={18} />
           <span>Sign Out</span>
         </button>
@@ -928,15 +930,15 @@ const SimpleDashboard = ({ roleKey, user, logout }) => {
 /* ── Root export ── */
 const Dashboard = () => {
   const { role: jwtRole, user, logout } = useAuth();
-
+  const navigate = useNavigate();
 
   const roleKey = jwtRole === 'User' ? 'customer' : (jwtRole?.toLowerCase() || 'customer');
 
   if (roleKey === 'admin') {
-    return <AdminDashboard logout={logout} />;
+    return <AdminDashboard logout={logout} navigate={navigate} />;
   }
 
-  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} />;
+  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} navigate={navigate} />;
 };
 
 export default Dashboard;
