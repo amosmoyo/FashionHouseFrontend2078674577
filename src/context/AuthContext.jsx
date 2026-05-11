@@ -200,8 +200,13 @@ logout(role);
   );
 }
 
+const AUTH_FALLBACK = { token: null, role: null, user: null, refreshToken: null, expiration: null, isAuthenticated: false, loading: false, login: () => {}, logout: () => {} };
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  if (!ctx) {
+    if (import.meta.env.DEV) console.warn('useAuth: called outside AuthProvider — returning safe fallback');
+    return AUTH_FALLBACK;
+  }
   return ctx;
 }

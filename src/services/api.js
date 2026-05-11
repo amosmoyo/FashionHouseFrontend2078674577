@@ -1,6 +1,6 @@
 import { products } from './mockData';
 
-export const BASE_URL = 'http://192.168.8.99:32622/FashionHouseBackend/api';
+export const BASE_URL = 'http://localhost:32622/FashionHouseBackend/api';
 
 export const authApi = {
   async register({ email, password, firstName, lastName }) {
@@ -60,7 +60,7 @@ export const authApi = {
         'Authorization': `Bearer ${token}`,
       },
       body: JSON.stringify({ refreshToken }),
-    }).catch(() => {});
+    }).catch(() => { });
   },
 
   async getUsers({ page = 1, pageSize = 10, token }) {
@@ -101,6 +101,200 @@ export const authApi = {
       return { success: false, message: data.message || 'No user found.' };
     }
     return { success: true, user: data.data };
+  },
+
+  async getSellerProducts({ page = 1, pageSize = 10, token }) {
+    const response = await fetch(
+      `${BASE_URL}/seller/products?page=${page}&pageSize=${pageSize}`,
+      { headers: { 'Authorization': `Bearer ${token}` } }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, ...data.data };
+  },
+
+  async createSellerProduct({ name, categoryId, description, price, discountPrice, isFeatured, isPublished, imageUrls, variants, token }) {
+    const response = await fetch(`${BASE_URL}/seller/products`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name, categoryId, description, price, discountPrice, isFeatured, isPublished, imageUrls, variants }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to create product.' };
+    }
+    return { success: true, id: data.data.id };
+  },
+
+  async updateSellerProduct({ id, name, categoryId, description, price, discountPrice, isFeatured, isPublished, imageUrls, variants, token }) {
+    const response = await fetch(`${BASE_URL}/seller/products/${id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ name, categoryId, description, price, discountPrice, isFeatured, isPublished, imageUrls, variants }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to update product.' };
+    }
+    return { success: true, message: data.message };
+  },
+
+  async deleteSellerProduct({ id, token }) {
+    const response = await fetch(`${BASE_URL}/seller/products/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to delete product.' };
+    }
+    return { success: true, message: data.message };
+  },
+
+  async toggleSellerProductStatus({ id, token }) {
+    const response = await fetch(`${BASE_URL}/seller/products/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to toggle status.' };
+    }
+    return { success: true, isPublished: data.data.isPublished };
+  },
+
+  async toggleSellerProductFeatured({ id, token }) {
+    const response = await fetch(`${BASE_URL}/seller/products/${id}/featured`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to toggle featured.' };
+    }
+    return { success: true, isFeatured: data.data.isFeatured };
+  },
+
+  async getSellerDashboardSummary({ token }) {
+    const response = await fetch(`${BASE_URL}/seller/dashboard/summary`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, ...data.data };
+  },
+
+  async getSellerRevenueReport({ from, to, token }) {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to)   params.set('to', to);
+    const response = await fetch(`${BASE_URL}/seller/reports/revenue?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getSellerOrdersByStatus({ token }) {
+    const response = await fetch(`${BASE_URL}/seller/reports/orders-by-status`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, ...data.data };
+  },
+
+  async getSellerTopProducts({ limit = 5, token }) {
+    const response = await fetch(`${BASE_URL}/seller/reports/top-products?limit=${limit}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getSellerOrders({ page = 1, pageSize = 10, status, from, to, search, token }) {
+    const params = new URLSearchParams({ page, pageSize });
+    if (status !== undefined && status !== '') params.set('status', status);
+    if (from)   params.set('from', from);
+    if (to)     params.set('to', to);
+    if (search) params.set('search', search);
+    const response = await fetch(`${BASE_URL}/seller/orders?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, ...data.data };
+  },
+
+  async getSellerOrderById({ id, token }) {
+    const response = await fetch(`${BASE_URL}/seller/orders/${id}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, order: data.data };
+  },
+
+  async createSellerOrder({ buyerName, buyerPhone, buyerEmail, deliveryAddress, items, paymentMethod, mpesaReceiptNo, amountPaid, notes, token }) {
+    const response = await fetch(`${BASE_URL}/seller/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ buyerName, buyerPhone, buyerEmail, deliveryAddress, items, paymentMethod, mpesaReceiptNo, amountPaid, notes }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to create order.' };
+    }
+    return { success: true, id: data.data.id };
+  },
+
+  async updateSellerOrderStatus({ id, status, trackingNumber, token }) {
+    const body = { status };
+    if (trackingNumber) body.trackingNumber = trackingNumber;
+    const response = await fetch(`${BASE_URL}/seller/orders/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to update status.' };
+    }
+    return { success: true };
+  },
+
+  async getSellerInventory({ page = 1, pageSize = 50, token }) {
+    const response = await fetch(
+      `${BASE_URL}/seller/inventory?page=${page}&pageSize=${pageSize}`,
+      { headers: { 'Authorization': `Bearer ${token}` } }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, ...data.data };
+  },
+
+  async updateVariantQty({ variantId, quantity, token }) {
+    const response = await fetch(`${BASE_URL}/seller/inventory/${variantId}/qty`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ quantity }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') {
+      return { success: false, error: data.message || 'Failed to update stock.' };
+    }
+    return { success: true };
   },
 
   async adminRegister({ email, password, firstName, lastName, phoneNumber, idNumber, role, token }) {

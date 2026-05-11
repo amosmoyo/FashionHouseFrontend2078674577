@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Users, Settings, LogOut,
   Package, CreditCard, TrendingUp, Bell, Search, User,
@@ -861,7 +861,1443 @@ const AdminDashboard = ({ logout, navigate }) => {
 };
 
 /* ── Seller / Customer simple layout ── */
-const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
+/* ════════════════════════════════════════════════════════
+   SELLER DASHBOARD — Jane's Boutique inventory SaaS
+   ════════════════════════════════════════════════════════ */
+
+/* ── static mock data ── */
+const SD_ORDERS = [
+  { id: 'ORD-2025-001', buyer: 'Jane Muthoni',   phone: '0712 345 678', items: 'Floral Maxi Dress x1',  total: 3500, paid: 3500, balance: 0,    method: 'M-Pesa',           status: 'Delivered', date: 'Jan 15' },
+  { id: 'ORD-2025-002', buyer: 'Peter Kamau',     phone: '0723 456 789', items: 'Slim Chinos x2',       total: 5600, paid: 5600, balance: 0,    method: 'Cash',             status: 'Shipped',   date: 'Jan 17' },
+  { id: 'ORD-2025-003', buyer: 'Amina Hassan',    phone: '0734 567 890', items: 'Leather Tote Bag x1',  total: 4200, paid: 2000, balance: 2200, method: 'M-Pesa',           status: 'Confirmed', date: 'Jan 18' },
+  { id: 'ORD-2025-004', buyer: 'David Ochieng',   phone: '0745 678 901', items: 'Kids Hoodie + Blazer', total: 7300, paid: 7300, balance: 0,    method: 'M-Pesa',           status: 'Pending',   date: 'Jan 19' },
+  { id: 'ORD-2025-005', buyer: 'Grace Wanjiku',   phone: '0756 789 012', items: 'Floral Maxi Dress x1', total: 3500, paid: 0,    balance: 3500, method: 'Cash on delivery', status: 'Pending',   date: 'Jan 20' },
+  { id: 'ORD-2025-006', buyer: 'Samuel Njoroge',  phone: '0767 890 123', items: 'Slim Chinos x1',       total: 2800, paid: 2800, balance: 0,    method: 'M-Pesa',           status: 'Cancelled', date: 'Jan 14' },
+];
+
+const SD_PRODUCTS = [
+  { id: 1, name: 'Floral Maxi Dress',  sku: 'WD-2938', cat: 'Women',       subcat: 'Dresses', variants: '3 sizes, 2 colors', price: 3500, stock: 7,  published: true,  featured: true  },
+  { id: 2, name: "Men's Slim Chinos",  sku: 'MB-1102', cat: 'Men',         subcat: 'Bottoms', variants: '3 sizes, 2 colors', price: 2800, stock: 10, published: true,  featured: false },
+  { id: 3, name: 'Kids Hoodie Set',    sku: 'CB-5541', cat: 'Children',    subcat: 'Boys',    variants: '2 sizes, 2 colors', price: 1800, stock: 9,  published: true,  featured: false },
+  { id: 4, name: 'Leather Tote Bag',   sku: 'AB-9908', cat: 'Accessories', subcat: 'Bags',    variants: '1 size, 2 colors',  price: 4200, stock: 8,  published: true,  featured: true  },
+  { id: 5, name: "Women's Blazer",     sku: 'WF-3301', cat: 'Women',       subcat: 'Formal',  variants: '3 sizes, 2 colors', price: 5500, stock: 3,  published: false, featured: false },
+];
+
+const SD_INVENTORY = [
+  { product: 'Floral Maxi Dress',  cat: 'Women',       size: 'S',       color: 'Pink',  qty: 4, status: 'In stock'    },
+  { product: 'Floral Maxi Dress',  cat: 'Women',       size: 'M',       color: 'Pink',  qty: 2, status: 'In stock'    },
+  { product: 'Floral Maxi Dress',  cat: 'Women',       size: 'L',       color: 'White', qty: 1, status: 'Low stock'   },
+  { product: "Men's Slim Chinos",  cat: 'Men',         size: '30',      color: 'Khaki', qty: 3, status: 'In stock'    },
+  { product: "Men's Slim Chinos",  cat: 'Men',         size: '32',      color: 'Navy',  qty: 5, status: 'In stock'    },
+  { product: "Men's Slim Chinos",  cat: 'Men',         size: '34',      color: 'Navy',  qty: 2, status: 'Low stock'   },
+  { product: 'Kids Hoodie Set',    cat: 'Children',    size: '3-4yrs',  color: 'Grey',  qty: 6, status: 'In stock'    },
+  { product: 'Kids Hoodie Set',    cat: 'Children',    size: '5-6yrs',  color: 'Red',   qty: 3, status: 'In stock'    },
+  { product: 'Leather Tote Bag',   cat: 'Accessories', size: 'One size',color: 'Brown', qty: 8, status: 'In stock'    },
+  { product: "Women's Blazer",     cat: 'Women',       size: 'S',       color: 'Black', qty: 0, status: 'Out of stock'},
+];
+
+const SD_REPORT_BARS = [
+  { day: 'Mon 13', val: 4200  },
+  { day: 'Tue 14', val: 0     },
+  { day: 'Wed 15', val: 8400  },
+  { day: 'Thu 16', val: 3500  },
+  { day: 'Fri 17', val: 5600  },
+  { day: 'Sat 18', val: 11800 },
+  { day: 'Sun 19', val: 7300  },
+];
+
+const SD_TOP_PRODUCTS = [
+  { name: "Women's Blazer",    units: 1, revenue: 5500 },
+  { name: "Men's Slim Chinos", units: 3, revenue: 8400 },
+  { name: 'Leather Tote Bag',  units: 2, revenue: 8400 },
+  { name: 'Floral Maxi Dress', units: 2, revenue: 7000 },
+  { name: 'Kids Hoodie Set',   units: 1, revenue: 1800 },
+];
+
+/* ── helpers ── */
+function sdStatusClass(status) {
+  const map = { Delivered: 'sd-pill-green', Shipped: 'sd-pill-blue', Confirmed: 'sd-pill-teal', Pending: 'sd-pill-amber', Cancelled: 'sd-pill-red' };
+  return map[status] || 'sd-pill-amber';
+}
+
+function sdCatClass(cat) {
+  const map = { Men: 'sd-cat-blue', Women: 'sd-cat-pink', Children: 'sd-cat-amber', Accessories: 'sd-cat-purple' };
+  return map[cat] || 'sd-cat-blue';
+}
+
+function sdInvClass(status) {
+  const map = { 'In stock': 'sd-inv-green', 'Low stock': 'sd-inv-amber', 'Out of stock': 'sd-inv-red' };
+  return map[status] || '';
+}
+
+/* ── order helpers (shared by Dashboard + Orders screens) ── */
+const ORDER_STATUSES = [
+  { value: 0, label: 'Pending',   cls: 'sd-pill-amber' },
+  { value: 1, label: 'Confirmed', cls: 'sd-pill-teal'  },
+  { value: 2, label: 'Shipped',   cls: 'sd-pill-blue'  },
+  { value: 3, label: 'Delivered', cls: 'sd-pill-green' },
+  { value: 4, label: 'Cancelled', cls: 'sd-pill-red'   },
+];
+const PAYMENT_METHODS = ['M-Pesa', 'Cash', 'Bank', 'Other'];
+const ORDER_TRANSITIONS = { 0: [1, 4], 1: [2, 4], 2: [3, 4], 3: [], 4: [] };
+const EMPTY_ITEM = () => ({ variantId: '', quantity: 1, unitPrice: '', discount: 0 });
+
+function orderStatusInfo(val) {
+  return ORDER_STATUSES.find(s => s.value === val) || ORDER_STATUSES[0];
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/* ── sub-screens ── */
+const SdDashboardScreen = () => {
+  const { token } = useAuth();
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    authApi.getSellerDashboardSummary({ token })
+      .then(r => { if (r.success) setSummary(r); })
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  const fmt = v => v != null ? `KES ${Number(v).toLocaleString()}` : '—';
+  const val = (key) => loading ? '…' : (summary?.[key] ?? '—');
+
+  const recentOrders = summary?.recentOrders || [];
+
+  return (
+    <>
+      <div className="sd-metrics">
+        <div className="sd-metric-card">
+          <span className="sd-metric-icon sd-icon-neutral material-symbols-outlined">inventory</span>
+          <div>
+            <p className="sd-metric-value">{val('totalProducts')}</p>
+            <p className="sd-metric-label">Total products</p>
+          </div>
+        </div>
+        <div className="sd-metric-card sd-metric-amber">
+          <span className="sd-metric-icon sd-icon-amber material-symbols-outlined">warning</span>
+          <div>
+            <p className="sd-metric-value sd-val-amber">{val('lowStockAlerts')}</p>
+            <p className="sd-metric-label">Low stock alerts</p>
+          </div>
+        </div>
+        <div className="sd-metric-card">
+          <span className="sd-metric-icon sd-icon-neutral material-symbols-outlined">local_shipping</span>
+          <div>
+            <p className="sd-metric-value">{val('ordersThisMonth')}</p>
+            <p className="sd-metric-label">Orders this month</p>
+          </div>
+        </div>
+        <div className="sd-metric-card sd-metric-teal">
+          <span className="sd-metric-icon sd-icon-teal material-symbols-outlined">payments</span>
+          <div>
+            <p className="sd-metric-value sd-val-teal">{loading ? '…' : fmt(summary?.revenueThisMonth)}</p>
+            <p className="sd-metric-label">Revenue this month</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="sd-panel">
+        <div className="sd-panel-header">
+          <h3 className="sd-panel-title">Recent orders</h3>
+        </div>
+        <div className="sd-table-wrap">
+          {loading && <p className="usr-table-state">Loading…</p>}
+          {!loading && (
+            <table className="sd-table">
+              <thead>
+                <tr>
+                  <th>Order no.</th><th>Buyer name</th><th>Items</th><th>Amount</th><th>Status</th><th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentOrders.length === 0 && (
+                  <tr><td colSpan={6} style={{textAlign:'center', padding:'24px', color:'#6b6b6b'}}>No orders yet this month.</td></tr>
+                )}
+                {recentOrders.map(o => {
+                  const si = orderStatusInfo(o.status);
+                  return (
+                    <tr key={o.id}>
+                      <td className="sd-order-id">{o.orderNumber}</td>
+                      <td>{o.buyerName}</td>
+                      <td>{o.itemCount} item{o.itemCount !== 1 ? 's' : ''}</td>
+                      <td className="sd-amount">KES {Number(o.totalAmount).toLocaleString()}</td>
+                      <td><span className={`sd-pill ${si.cls}`}>{si.label}</span></td>
+                      <td className="sd-muted">{fmtDate(o.createdAt)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+/* ── Categories — mirrors backend category table ── */
+const CATEGORIES = [
+  { id: 1,  name: 'Men',           parentId: null },
+  { id: 2,  name: 'Women',         parentId: null },
+  { id: 3,  name: 'Kids',          parentId: null },
+  { id: 4,  name: 'Unisex',        parentId: null },
+  { id: 5,  name: 'T-Shirts',      parentId: 1    },
+  { id: 6,  name: 'Trousers',      parentId: 1    },
+  { id: 7,  name: 'Shirts',        parentId: 1    },
+  { id: 8,  name: 'Suits',         parentId: 1    },
+  { id: 9,  name: 'Shoes',         parentId: 1    },
+  { id: 10, name: 'Dresses',       parentId: 2    },
+  { id: 11, name: 'Tops',          parentId: 2    },
+  { id: 12, name: 'Skirts',        parentId: 2    },
+  { id: 13, name: 'Handbags',      parentId: 2    },
+  { id: 14, name: 'Heels',         parentId: 2    },
+  { id: 15, name: 'Boys Tops',     parentId: 3    },
+  { id: 16, name: 'Girls Tops',    parentId: 3    },
+  { id: 17, name: 'Boys Bottoms',  parentId: 3    },
+  { id: 18, name: 'Girls Bottoms', parentId: 3    },
+  { id: 19, name: 'Kids Shoes',    parentId: 3    },
+  { id: 20, name: 'Hoodies',       parentId: 4    },
+  { id: 21, name: 'Caps & Hats',   parentId: 4    },
+  { id: 22, name: 'Jackets',       parentId: 4    },
+  { id: 23, name: 'Socks',         parentId: 4    },
+  { id: 24, name: 'Accessories',   parentId: 4    },
+];
+
+const PARENT_CATEGORIES = CATEGORIES.filter(c => c.parentId === null);
+const subCatsOf = parentId => CATEGORIES.filter(c => c.parentId === parentId);
+
+const AddProductForm = ({ token, sizes, setSizes, sizeQty, setSizeQty, colors, setColors, colorInput, setColorInput, addColor, onSuccess, onClose, editProduct }) => {
+  const isEdit = !!editProduct;
+
+  const resolveParentId = () => {
+    if (!isEdit) return 2;
+    const cat = CATEGORIES.find(c => c.id === editProduct.categoryId);
+    return cat?.parentId ?? cat?.id ?? 2;
+  };
+
+  const [form, setForm] = useState(() => ({
+    name: isEdit ? editProduct.name : '',
+    parentId: resolveParentId(),
+    categoryId: isEdit ? editProduct.categoryId : 10,
+    description: isEdit ? (editProduct.description || '') : '',
+    price: isEdit ? String(editProduct.price) : '',
+    discountPrice: isEdit ? (editProduct.discountPrice ? String(editProduct.discountPrice) : '') : '',
+    isFeatured: isEdit ? editProduct.isFeatured : true,
+    isPublished: isEdit ? editProduct.isPublished : true,
+  }));
+  const [imageUrls, setImageUrls] = useState(() => {
+    if (!isEdit) return ['', '', '', '', ''];
+    const urls = editProduct.imageUrls || (editProduct.mainImageUrl ? [editProduct.mainImageUrl] : []);
+    return [...urls, '', '', '', '', ''].slice(0, 5);
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const set = field => e => setForm(prev => ({ ...prev, [field]: e.target.value }));
+  const toggle = field => () => setForm(prev => ({ ...prev, [field]: !prev[field] }));
+
+  const handleSubmit = async () => {
+    if (!form.name.trim()) { setError('Product name is required.'); return; }
+    if (!form.price)        { setError('Price is required.'); return; }
+
+    const variants = [];
+    colors.forEach(color => {
+      Object.keys(sizes).forEach(size => {
+        if (sizes[size]) {
+          variants.push({ size, color, stockQty: parseInt(sizeQty[size]) || 0 });
+        }
+      });
+    });
+    if (variants.length === 0) { setError('Add at least one size and color variant.'); return; }
+
+    const filledUrls = imageUrls.filter(u => u.trim());
+    if (filledUrls.length === 0) { setError('Add at least one image URL.'); return; }
+
+    setSaving(true);
+    setError(null);
+    const payload = {
+      name: form.name.trim(),
+      categoryId: Number(form.categoryId),
+      description: form.description.trim(),
+      price: parseFloat(form.price),
+      discountPrice: form.discountPrice ? parseFloat(form.discountPrice) : null,
+      isFeatured: form.isFeatured,
+      isPublished: form.isPublished,
+      imageUrls: filledUrls,
+      variants,
+      token,
+    };
+    const result = isEdit
+      ? await authApi.updateSellerProduct({ id: editProduct.id, ...payload })
+      : await authApi.createSellerProduct(payload);
+    setSaving(false);
+    if (!result.success) { setError(result.error || 'Failed to save product.'); return; }
+    onSuccess();
+  };
+
+  return (
+    <>
+      <div className="sd-drawer-body">
+        {error && <p className="usr-table-error" style={{margin:0}}>{error}</p>}
+
+        <div className="sd-field">
+          <label className="sd-label">Product name <span className="sd-required">*</span></label>
+          <input className="sd-input" placeholder="e.g. Floral Maxi Dress" value={form.name} onChange={set('name')} />
+        </div>
+
+        <div className="sd-row-2">
+          <div className="sd-field">
+            <label className="sd-label">Category <span className="sd-required">*</span></label>
+            <select className="sd-input" value={form.parentId} onChange={e => {
+              const parentId = Number(e.target.value);
+              const firstSub = subCatsOf(parentId)[0];
+              setForm(prev => ({ ...prev, parentId, categoryId: firstSub ? firstSub.id : parentId }));
+            }}>
+              {PARENT_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="sd-field">
+            <label className="sd-label">Subcategory <span className="sd-required">*</span></label>
+            <select className="sd-input" value={form.categoryId} onChange={set('categoryId')}>
+              {subCatsOf(form.parentId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="sd-field">
+          <label className="sd-label">Description</label>
+          <textarea className="sd-input sd-textarea" rows={3} placeholder="Describe the product..." value={form.description} onChange={set('description')} />
+        </div>
+
+        <div className="sd-row-2">
+          <div className="sd-field">
+            <label className="sd-label">Price (KES) <span className="sd-required">*</span></label>
+            <input className="sd-input" type="number" placeholder="0" value={form.price} onChange={set('price')} />
+          </div>
+          <div className="sd-field">
+            <label className="sd-label">Discount price <span className="sd-optional">(optional)</span></label>
+            <input className="sd-input" type="number" placeholder="0" value={form.discountPrice} onChange={set('discountPrice')} />
+          </div>
+        </div>
+
+        <div className="sd-field">
+          <label className="sd-label">Image URLs <span className="sd-required">*</span></label>
+          <div className="sd-img-slots">
+            {imageUrls.map((url, i) => (
+              <div key={i} className="sd-img-slot" style={url ? {border:'1.5px solid #0f6e56', padding:0, overflow:'hidden'} : {}}>
+                {i === 0 && !url && <span className="sd-img-main-label">Main</span>}
+                {url
+                  ? <img src={url} alt="" style={{width:'100%', height:'100%', objectFit:'cover'}} onError={e => e.target.style.display='none'} />
+                  : <span className="material-symbols-outlined sd-img-icon">add_photo_alternate</span>}
+                <input
+                  style={{position:'absolute', inset:0, opacity:0, cursor:'pointer', width:'100%'}}
+                  placeholder="URL"
+                  title="Paste image URL"
+                  value={url}
+                  onChange={e => setImageUrls(prev => prev.map((u, j) => j === i ? e.target.value : u))}
+                />
+              </div>
+            ))}
+          </div>
+          <p style={{fontSize:'11px', color:'#6b6b6b', marginTop:'4px'}}>Click a slot and paste an image URL</p>
+        </div>
+
+        <div className="sd-field">
+          <label className="sd-label">Sizes and stock <span className="sd-required">*</span></label>
+          <div className="sd-sizes">
+            {Object.keys(sizes).map(s => (
+              <div key={s} className="sd-size-row">
+                <label className="sd-size-check">
+                  <input type="checkbox" checked={sizes[s]} onChange={() => setSizes(p => ({...p, [s]: !p[s]}))} />
+                  <span>{s}</span>
+                </label>
+                {sizes[s] && (
+                  <input className="sd-size-qty" type="number" placeholder="Qty" value={sizeQty[s]} onChange={e => setSizeQty(p => ({...p, [s]: e.target.value}))} />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="sd-field">
+          <label className="sd-label">Colors <span className="sd-required">*</span></label>
+          <div className="sd-color-tags">
+            {colors.map(c => (
+              <span key={c} className="sd-color-tag">
+                {c}
+                <button className="sd-color-remove" onClick={() => setColors(p => p.filter(x => x !== c))}>×</button>
+              </span>
+            ))}
+          </div>
+          <div className="sd-color-add">
+            <input className="sd-input" placeholder="Add color" value={colorInput} onChange={e => setColorInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && addColor()} />
+            <button className="sd-btn-secondary" onClick={addColor}>+</button>
+          </div>
+        </div>
+
+        <div className="sd-field sd-toggles-row">
+          <div className="sd-toggle-field">
+            <span className="sd-label">Featured</span>
+            <div className={`sd-toggle ${form.isFeatured ? 'sd-toggle-on' : ''}`} onClick={toggle('isFeatured')}><div className="sd-toggle-knob" /></div>
+          </div>
+          <div className="sd-toggle-field">
+            <span className="sd-label">Published</span>
+            <div className={`sd-toggle ${form.isPublished ? 'sd-toggle-on' : ''}`} onClick={toggle('isPublished')}><div className="sd-toggle-knob" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div className="sd-drawer-footer">
+        <button className="sd-btn-primary sd-btn-full" onClick={handleSubmit} disabled={saving}>
+          {saving ? 'Saving…' : isEdit ? 'Update product' : 'Save product'}
+        </button>
+      </div>
+    </>
+  );
+};
+
+const EMPTY_SIZES = { S: false, M: false, L: false, XL: false, XXL: false };
+const EMPTY_SIZE_QTY = { S: '', M: '', L: '', XL: '', XXL: '' };
+
+const SdProductsScreen = () => {
+  const { token } = useAuth();
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const fetchProducts = async (p = 1) => {
+    setLoading(true);
+    setError(null);
+    const result = await authApi.getSellerProducts({ page: p, pageSize: 10, token });
+    setLoading(false);
+    if (!result.success) { setError('Failed to load products.'); return; }
+    setProducts(result.data || []);
+    setTotalPages(result.totalPages || 1);
+  };
+
+  useEffect(() => { fetchProducts(1); }, [token]);
+
+  /* ── drawer (add / edit) ── */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editProduct, setEditProduct] = useState(null);
+  const [sizes, setSizes] = useState({ ...EMPTY_SIZES });
+  const [sizeQty, setSizeQty] = useState({ ...EMPTY_SIZE_QTY });
+  const [colors, setColors] = useState([]);
+  const [colorInput, setColorInput] = useState('');
+
+  const resetDrawerState = () => {
+    setSizes({ ...EMPTY_SIZES });
+    setSizeQty({ ...EMPTY_SIZE_QTY });
+    setColors([]);
+    setColorInput('');
+  };
+
+  const openAdd = () => {
+    setEditProduct(null);
+    resetDrawerState();
+    setDrawerOpen(true);
+  };
+
+  const openEdit = (product) => {
+    setEditProduct(product);
+    const activeSizes = {};
+    const activeSizeQty = {};
+    const activeColors = new Set();
+    (product.variants || []).forEach(v => {
+      activeSizes[v.size] = true;
+      activeSizeQty[v.size] = String(v.stockQty ?? '');
+      if (v.color) activeColors.add(v.color);
+    });
+    setSizes({ ...EMPTY_SIZES, ...activeSizes });
+    setSizeQty({ ...EMPTY_SIZE_QTY, ...activeSizeQty });
+    setColors([...activeColors]);
+    setColorInput('');
+    setDrawerOpen(true);
+  };
+
+  const addColor = () => {
+    if (colorInput.trim() && !colors.includes(colorInput.trim())) {
+      setColors(prev => [...prev, colorInput.trim()]);
+      setColorInput('');
+    }
+  };
+
+  /* ── publish toggle ── */
+  const [togglingId, setTogglingId] = useState(null);
+
+  const toggleStatus = async (p) => {
+    setTogglingId(p.id);
+    const result = await authApi.toggleSellerProductStatus({ id: p.id, token });
+    setTogglingId(null);
+    if (result.success) {
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, isPublished: result.isPublished } : x));
+    }
+  };
+
+  /* ── featured toggle ── */
+  const [featuringId, setFeaturingId] = useState(null);
+
+  const toggleFeatured = async (p) => {
+    setFeaturingId(p.id);
+    const result = await authApi.toggleSellerProductFeatured({ id: p.id, token });
+    setFeaturingId(null);
+    if (result.success) {
+      setProducts(prev => prev.map(x => x.id === p.id ? { ...x, isFeatured: result.isFeatured } : x));
+    }
+  };
+
+  /* ── delete confirmation ── */
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await authApi.deleteSellerProduct({ id: deleteTarget.id, token });
+    setDeleting(false);
+    if (!result.success) { setDeleteError(result.error || 'Failed to delete.'); return; }
+    setDeleteTarget(null);
+    fetchProducts(page);
+  };
+
+  return (
+    <>
+      <div className="sd-panel">
+        <div className="sd-panel-header">
+          <h3 className="sd-panel-title">Products</h3>
+          <button className="sd-btn-primary" onClick={openAdd}>
+            <span className="material-symbols-outlined" style={{fontSize:'18px'}}>add</span>
+            Add product
+          </button>
+        </div>
+        <div className="sd-table-wrap">
+          {loading && <p className="usr-table-state">Loading products…</p>}
+          {error   && <p className="usr-table-error">{error}</p>}
+          {!loading && !error && (
+            <table className="sd-table">
+              <thead>
+                <tr>
+                  <th>Product</th><th>Category</th><th>Variants</th><th>Price</th><th>Stock</th><th>Status</th><th>Featured</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map(p => (
+                  <tr key={p.id} className={!p.isPublished ? 'sd-row-dim' : ''}>
+                    <td>
+                      <div className="sd-product-cell">
+                        {p.mainImageUrl
+                          ? <img src={p.mainImageUrl} alt={p.name} className="sd-product-thumb" style={{objectFit:'cover'}} />
+                          : <div className="sd-product-thumb" />}
+                        <div>
+                          <p className="sd-product-name">{p.name}</p>
+                          <p className="sd-product-sku">{p.slug}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td><span className={`sd-cat-badge ${sdCatClass(p.categoryName)}`}>{p.categoryName}</span></td>
+                    <td className="sd-muted">{p.variantCount} variant{p.variantCount !== 1 ? 's' : ''}</td>
+                    <td className="sd-amount">KES {Number(p.price).toLocaleString()}</td>
+                    <td>{p.totalStock} units</td>
+                    <td>
+                      <div
+                        className={`sd-toggle ${p.isPublished ? 'sd-toggle-on' : ''} ${togglingId === p.id ? 'sd-toggle-busy' : ''}`}
+                        onClick={() => togglingId === null && toggleStatus(p)}
+                        title={p.isPublished ? 'Published — click to unpublish' : 'Unpublished — click to publish'}
+                      >
+                        <div className="sd-toggle-knob" />
+                      </div>
+                    </td>
+                    <td className="sd-center">
+                      <span
+                        className="material-symbols-outlined sd-star"
+                        style={{
+                          color: p.isFeatured ? '#d97706' : '#9ca3af',
+                          fontVariationSettings: p.isFeatured ? "'FILL' 1" : "'FILL' 0",
+                          opacity: featuringId === p.id ? 0.4 : 1,
+                          cursor: featuringId === null ? 'pointer' : 'not-allowed',
+                        }}
+                        onClick={() => featuringId === null && toggleFeatured(p)}
+                        title={p.isFeatured ? 'Featured — click to unfeature' : 'Not featured — click to feature'}
+                      >star</span>
+                    </td>
+                    <td>
+                      <div className="sd-actions">
+                        <span className="material-symbols-outlined sd-action-icon" onClick={() => openEdit(p)}>edit</span>
+                        <span className="material-symbols-outlined sd-action-icon sd-action-del" onClick={() => { setDeleteError(null); setDeleteTarget(p); }}>delete</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {products.length === 0 && (
+                  <tr><td colSpan={8} style={{textAlign:'center', padding:'32px', color:'#6b6b6b'}}>No products yet. Add your first product.</td></tr>
+                )}
+              </tbody>
+            </table>
+          )}
+          {totalPages > 1 && (
+            <div className="usr-pagination">
+              <button className="usr-page-btn" disabled={page === 1} onClick={() => { setPage(p => p - 1); fetchProducts(page - 1); }}>Previous</button>
+              <span className="usr-page-info">Page {page} of {totalPages}</span>
+              <button className="usr-page-btn" disabled={page === totalPages} onClick={() => { setPage(p => p + 1); fetchProducts(page + 1); }}>Next</button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add / Edit product drawer */}
+      {drawerOpen && (
+        <div className="sd-drawer-overlay" onClick={() => setDrawerOpen(false)}>
+          <aside className="sd-drawer" onClick={e => e.stopPropagation()}>
+            <div className="sd-drawer-header">
+              <h3 className="sd-drawer-title">{editProduct ? 'Edit product' : 'Add new product'}</h3>
+              <button className="sd-drawer-close" onClick={() => setDrawerOpen(false)}>
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <AddProductForm
+              token={token}
+              sizes={sizes} setSizes={setSizes}
+              sizeQty={sizeQty} setSizeQty={setSizeQty}
+              colors={colors} setColors={setColors}
+              colorInput={colorInput} setColorInput={setColorInput}
+              addColor={addColor}
+              editProduct={editProduct}
+              onSuccess={() => { setDrawerOpen(false); fetchProducts(page); }}
+              onClose={() => setDrawerOpen(false)}
+            />
+          </aside>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {deleteTarget && (
+        <div className="usr-dialog-overlay" onClick={() => !deleting && setDeleteTarget(null)}>
+          <div className="usr-dialog" onClick={e => e.stopPropagation()}>
+            <div className="usr-dialog-icon">
+              <AlertTriangle size={28} />
+            </div>
+            <h3 className="usr-dialog-title">Delete product?</h3>
+            <p className="usr-dialog-msg">
+              <strong>{deleteTarget.name}</strong> will be permanently removed. This cannot be undone.
+            </p>
+            {deleteError && <p style={{color:'#b91c1c', fontSize:'13px', marginTop:'8px'}}>{deleteError}</p>}
+            <div style={{display:'flex', gap:'10px', marginTop:'16px'}}>
+              <button className="db-btn-secondary" style={{flex:1}} onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Cancel
+              </button>
+              <button className="db-btn-primary" style={{flex:1, background:'#b91c1c', borderColor:'#b91c1c'}} onClick={confirmDelete} disabled={deleting}>
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+function invStatus(qty) {
+  if (qty === 0) return 'Out of stock';
+  if (qty <= 3)  return 'Low stock';
+  return 'In stock';
+}
+
+const SdInventoryScreen = () => {
+  const { token } = useAuth();
+  const [variants, setVariants] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setLoading(true);
+    authApi.getSellerInventory({ token })
+      .then(r => {
+        if (r.success) setVariants(r.data);
+        else setError('Failed to load inventory.');
+      })
+      .catch(() => setError('Network error.'))
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  /* ── inline qty editing ── */
+  const [editingId, setEditingId] = useState(null);
+  const [editQty, setEditQty] = useState('');
+  const editQtyRef = useRef('');
+  const [savingId, setSavingId] = useState(null);
+
+  const startEdit = (v) => {
+    setEditingId(v.variantId);
+    setEditQty(String(v.stockQty));
+    editQtyRef.current = String(v.stockQty);
+  };
+
+  const cancelEdit = () => { setEditingId(null); setEditQty(''); };
+
+  const saveQty = async (v) => {
+    const quantity = parseInt(editQtyRef.current);
+    if (isNaN(quantity) || quantity < 0) return;
+    setSavingId(v.variantId);
+    const result = await authApi.updateVariantQty({ variantId: v.variantId, quantity, token });
+    setSavingId(null);
+    if (result.success) {
+      setVariants(prev => prev.map(x => x.variantId === v.variantId ? { ...x, stockQty: quantity } : x));
+      setEditingId(null);
+    }
+  };
+
+  /* ── summary counts ── */
+  const total   = variants.length;
+  const inStock = variants.filter(v => v.stockQty > 3).length;
+  const low     = variants.filter(v => v.stockQty > 0 && v.stockQty <= 3).length;
+  const out     = variants.filter(v => v.stockQty === 0).length;
+
+  return (
+    <>
+      <div className="sd-inv-pills">
+        <span className="sd-inv-pill">Total variants: <strong>{total}</strong></span>
+        <span className="sd-inv-pill sd-inv-pill-green">In stock: <strong>{inStock}</strong></span>
+        <span className="sd-inv-pill sd-inv-pill-amber">Low stock: <strong>{low}</strong></span>
+        <span className="sd-inv-pill sd-inv-pill-red">Out of stock: <strong>{out}</strong></span>
+      </div>
+      <div className="sd-panel">
+        <div className="sd-table-wrap">
+          {loading && <p className="usr-table-state">Loading inventory…</p>}
+          {error   && <p className="usr-table-error">{error}</p>}
+          {!loading && !error && (
+            <table className="sd-table">
+              <thead>
+                <tr>
+                  <th>Product</th><th>Category</th><th>Size</th><th>Color</th><th>Stock qty</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {variants.length === 0 && (
+                  <tr><td colSpan={6} style={{textAlign:'center', padding:'32px', color:'#6b6b6b'}}>No inventory found.</td></tr>
+                )}
+                {variants.map(v => {
+                  const status = invStatus(v.stockQty);
+                  const isEditing = editingId === v.variantId;
+                  const isSaving  = savingId  === v.variantId;
+                  return (
+                    <tr key={v.variantId} className={status === 'Low stock' ? 'sd-row-low' : status === 'Out of stock' ? 'sd-row-out' : ''}>
+                      <td>{v.productName}</td>
+                      <td><span className={`sd-cat-badge ${sdCatClass(v.categoryName)}`}>{v.categoryName}</span></td>
+                      <td>{v.size}</td>
+                      <td>{v.color}</td>
+                      <td>
+                        {isEditing ? (
+                          <div className="sd-qty-edit-row">
+                            <input
+                              className="sd-qty-input"
+                              type="number"
+                              min="0"
+                              value={editQty}
+                              onChange={e => { setEditQty(e.target.value); editQtyRef.current = e.target.value; }}
+                              onKeyDown={e => { if (e.key === 'Enter') saveQty(v); if (e.key === 'Escape') cancelEdit(); }}
+                              autoFocus
+                            />
+                            <button className="sd-qty-save" onClick={() => saveQty(v)} disabled={isSaving}>
+                              {isSaving ? '…' : <span className="material-symbols-outlined" style={{fontSize:'16px'}}>check</span>}
+                            </button>
+                            <button className="sd-qty-cancel" onClick={cancelEdit}>
+                              <span className="material-symbols-outlined" style={{fontSize:'16px'}}>close</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="sd-qty-cell">
+                            {v.stockQty}
+                            <span className="material-symbols-outlined sd-qty-edit" onClick={() => startEdit(v)}>edit</span>
+                          </div>
+                        )}
+                      </td>
+                      <td><span className={`sd-pill ${sdInvClass(status)}`}>{status}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+const SdOrdersScreen = () => {
+  const { token } = useAuth();
+
+  /* ── list state ── */
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [search, setSearch] = useState('');
+  const searchRef = useRef('');
+
+  const fetchOrders = async (p = 1, status = filterStatus, q = searchRef.current) => {
+    setLoading(true); setError(null);
+    const result = await authApi.getSellerOrders({ page: p, pageSize: 10, status, search: q || undefined, token });
+    setLoading(false);
+    if (!result.success) { setError('Failed to load orders.'); return; }
+    setOrders(result.data || []);
+    setTotalPages(result.totalPages || 1);
+    setTotalCount(result.totalCount || 0);
+  };
+
+  useEffect(() => { fetchOrders(1); }, [token]);
+
+  const applyFilter = (status) => {
+    setFilterStatus(status); setPage(1);
+    fetchOrders(1, status, searchRef.current);
+  };
+
+  const applySearch = (q) => {
+    setSearch(q); searchRef.current = q; setPage(1);
+    fetchOrders(1, filterStatus, q);
+  };
+
+  /* ── view / status drawer ── */
+  const [viewOrder, setViewOrder] = useState(null);
+  const [viewLoading, setViewLoading] = useState(false);
+  const [newStatus, setNewStatus] = useState('');
+  const [trackingNo, setTrackingNo] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+
+  const openView = async (o) => {
+    setViewOrder(null); setViewLoading(true); setStatusError(null); setNewStatus(''); setTrackingNo('');
+    const result = await authApi.getSellerOrderById({ id: o.id, token });
+    setViewLoading(false);
+    if (result.success) setViewOrder(result.order);
+  };
+
+  const handleStatusUpdate = async () => {
+    if (newStatus === '') return;
+    const statusVal = parseInt(newStatus);
+    if (statusVal === 2 && !trackingNo.trim()) { setStatusError('Tracking number is required for Shipped.'); return; }
+    setUpdatingStatus(true); setStatusError(null);
+    const result = await authApi.updateSellerOrderStatus({ id: viewOrder.id, status: statusVal, trackingNumber: trackingNo || undefined, token });
+    setUpdatingStatus(false);
+    if (!result.success) { setStatusError(result.error); return; }
+    setViewOrder(prev => ({ ...prev, status: statusVal }));
+    setOrders(prev => prev.map(o => o.id === viewOrder.id ? { ...o, status: statusVal } : o));
+    setNewStatus(''); setTrackingNo('');
+  };
+
+  /* ── new order drawer ── */
+  const [newDrawerOpen, setNewDrawerOpen] = useState(false);
+  const [buyer, setBuyer] = useState({ name: '', phone: '', email: '', address: '' });
+  const [items, setItems] = useState([EMPTY_ITEM()]);
+  const [payMethod, setPayMethod] = useState(0);
+  const [mpesaReceipt, setMpesaReceipt] = useState('');
+  const [amountPaid, setAmountPaid] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+
+  const setBuyerField = f => e => setBuyer(prev => ({ ...prev, [f]: e.target.value }));
+  const setItem = (i, f) => e => setItems(prev => prev.map((it, idx) => idx === i ? { ...it, [f]: e.target.value } : it));
+  const addItem = () => setItems(prev => [...prev, EMPTY_ITEM()]);
+  const removeItem = i => setItems(prev => prev.filter((_, idx) => idx !== i));
+
+  const orderTotal = items.reduce((sum, it) => {
+    const qty = parseInt(it.quantity) || 0;
+    const price = parseFloat(it.unitPrice) || 0;
+    const disc = parseFloat(it.discount) || 0;
+    return sum + (qty * price - disc);
+  }, 0);
+
+  const balanceDue = orderTotal - (parseFloat(amountPaid) || 0);
+
+  const openNewDrawer = () => {
+    setBuyer({ name: '', phone: '', email: '', address: '' });
+    setItems([EMPTY_ITEM()]);
+    setPayMethod(0); setMpesaReceipt(''); setAmountPaid(''); setOrderNotes('');
+    setSaveError(null); setNewDrawerOpen(true);
+  };
+
+  const handleCreateOrder = async () => {
+    if (!buyer.name.trim()) { setSaveError('Buyer name is required.'); return; }
+    if (!buyer.phone.trim()) { setSaveError('Phone is required.'); return; }
+    if (items.some(it => !it.variantId)) { setSaveError('Select a variant for each item.'); return; }
+    const paid = parseFloat(amountPaid) || 0;
+    if (paid > orderTotal) { setSaveError('Amount paid cannot exceed the order total.'); return; }
+
+    setSaving(true); setSaveError(null);
+    const result = await authApi.createSellerOrder({
+      buyerName: buyer.name.trim(),
+      buyerPhone: buyer.phone.trim(),
+      buyerEmail: buyer.email.trim() || undefined,
+      deliveryAddress: buyer.address.trim() || undefined,
+      items: items.map(it => ({
+        variantId: it.variantId,
+        quantity: parseInt(it.quantity) || 1,
+        unitPrice: parseFloat(it.unitPrice) || 0,
+        discount: parseFloat(it.discount) || 0,
+      })),
+      paymentMethod: payMethod,
+      mpesaReceiptNo: mpesaReceipt.trim() || undefined,
+      amountPaid: paid,
+      notes: orderNotes.trim() || undefined,
+      token,
+    });
+    setSaving(false);
+    if (!result.success) { setSaveError(result.error); return; }
+    setNewDrawerOpen(false);
+    fetchOrders(1);
+  };
+
+  /* ── inventory variants for item picker ── */
+  const [variants, setVariants] = useState([]);
+  useEffect(() => {
+    authApi.getSellerInventory({ token }).then(r => { if (r.success) setVariants(r.data); });
+  }, [token]);
+
+  const allowedNext = viewOrder ? ORDER_TRANSITIONS[viewOrder.status] || [] : [];
+
+  return (
+    <>
+      <div className="sd-orders-bar">
+        <div className="sd-orders-filters">
+          <select className="sd-input sd-filter-select" value={filterStatus} onChange={e => applyFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            {ORDER_STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+          <div className="sd-search-wrap">
+            <span className="material-symbols-outlined sd-search-icon">search</span>
+            <input
+              className="sd-input sd-search-input"
+              placeholder="Search by buyer name or phone"
+              value={search}
+              onChange={e => applySearch(e.target.value)}
+            />
+          </div>
+        </div>
+        <button className="sd-btn-primary" onClick={openNewDrawer}>
+          <span className="material-symbols-outlined" style={{fontSize:'18px'}}>add</span>
+          New order
+        </button>
+      </div>
+
+      <div className="sd-panel">
+        <div className="sd-table-wrap">
+          {loading && <p className="usr-table-state">Loading orders…</p>}
+          {error   && <p className="usr-table-error">{error}</p>}
+          {!loading && !error && (
+            <table className="sd-table sd-table-orders">
+              <thead>
+                <tr>
+                  <th>Order no.</th><th>Buyer</th><th>Phone</th><th>Items</th><th>Total</th><th>Paid</th><th>Balance</th><th>Payment</th><th>Status</th><th>Date</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.length === 0 && (
+                  <tr><td colSpan={11} style={{textAlign:'center', padding:'32px', color:'#6b6b6b'}}>No orders found.</td></tr>
+                )}
+                {orders.map(o => {
+                  const si = orderStatusInfo(o.status);
+                  return (
+                    <tr key={o.id} className={o.status === 4 ? 'sd-row-dim' : ''}>
+                      <td className="sd-order-id">{o.orderNumber}</td>
+                      <td>{o.buyerName}</td>
+                      <td className="sd-muted">{o.buyerPhone}</td>
+                      <td>{o.itemCount} item{o.itemCount !== 1 ? 's' : ''}</td>
+                      <td className="sd-amount">KES {Number(o.totalAmount).toLocaleString()}</td>
+                      <td className="sd-amount">KES {Number(o.amountPaid).toLocaleString()}</td>
+                      <td className={o.balanceDue > 0 ? 'sd-balance-due' : 'sd-muted'}>
+                        {o.balanceDue > 0 ? `KES ${Number(o.balanceDue).toLocaleString()}` : '—'}
+                      </td>
+                      <td className="sd-muted">{PAYMENT_METHODS[o.paymentMethod] ?? '—'}</td>
+                      <td><span className={`sd-pill ${si.cls}`}>{si.label}</span></td>
+                      <td className="sd-muted">{fmtDate(o.createdAt)}</td>
+                      <td><button className="sd-view-btn" onClick={() => openView(o)}>View</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {totalPages > 1 && (
+            <div className="usr-pagination" style={{marginTop:'12px'}}>
+              <button className="usr-page-btn" disabled={page === 1} onClick={() => { setPage(p => p - 1); fetchOrders(page - 1); }}>Previous</button>
+              <span className="usr-page-info">Page {page} of {totalPages} ({totalCount} orders)</span>
+              <button className="usr-page-btn" disabled={page === totalPages} onClick={() => { setPage(p => p + 1); fetchOrders(page + 1); }}>Next</button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── View order drawer ── */}
+      {(viewOrder || viewLoading) && (
+        <div className="sd-drawer-overlay" onClick={() => { setViewOrder(null); setViewLoading(false); }}>
+          <aside className="sd-drawer sd-drawer-wide" onClick={e => e.stopPropagation()}>
+            <div className="sd-drawer-header">
+              <h3 className="sd-drawer-title">{viewLoading ? 'Loading…' : viewOrder?.orderNumber}</h3>
+              <button className="sd-drawer-close" onClick={() => { setViewOrder(null); setViewLoading(false); }}>
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            {viewLoading && <div className="sd-drawer-body"><p className="usr-table-state">Loading order details…</p></div>}
+            {viewOrder && (
+              <div className="sd-drawer-body">
+                {/* Buyer */}
+                <p className="sd-section-heading">Buyer</p>
+                <div className="sd-detail-grid">
+                  <div><span className="sd-detail-label">Name</span><span>{viewOrder.buyerName}</span></div>
+                  <div><span className="sd-detail-label">Phone</span><span>{viewOrder.buyerPhone}</span></div>
+                  <div><span className="sd-detail-label">Email</span><span>{viewOrder.buyerEmail || '—'}</span></div>
+                  <div><span className="sd-detail-label">Address</span><span>{viewOrder.deliveryAddress || '—'}</span></div>
+                  {viewOrder.trackingNumber && <div><span className="sd-detail-label">Tracking</span><span>{viewOrder.trackingNumber}</span></div>}
+                  {viewOrder.notes && <div><span className="sd-detail-label">Notes</span><span>{viewOrder.notes}</span></div>}
+                </div>
+
+                {/* Items */}
+                <p className="sd-section-heading">Items</p>
+                <table className="sd-table" style={{marginBottom:'12px'}}>
+                  <thead><tr><th>Product</th><th>Size</th><th>Color</th><th>SKU</th><th>Qty</th><th>Unit</th><th>Disc.</th><th>Total</th></tr></thead>
+                  <tbody>
+                    {viewOrder.items.map(it => (
+                      <tr key={it.id}>
+                        <td>{it.productName}</td>
+                        <td>{it.size}</td>
+                        <td>{it.color}</td>
+                        <td className="sd-muted" style={{fontSize:'11px'}}>{it.sku}</td>
+                        <td>{it.quantity}</td>
+                        <td className="sd-amount">KES {Number(it.unitPrice).toLocaleString()}</td>
+                        <td className="sd-muted">{it.discount ? `KES ${it.discount}` : '—'}</td>
+                        <td className="sd-amount">KES {Number(it.lineTotal).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Summary */}
+                <div className="sd-order-summary">
+                  <div className="sd-summary-row"><span>Total</span><span>KES {Number(viewOrder.totalAmount).toLocaleString()}</span></div>
+                  <div className="sd-summary-row"><span>Paid</span><span>KES {Number(viewOrder.amountPaid).toLocaleString()}</span></div>
+                  <div className={`sd-summary-row sd-summary-total ${viewOrder.balanceDue > 0 ? 'sd-balance-due' : ''}`}>
+                    <span>Balance due</span>
+                    <span>{viewOrder.balanceDue > 0 ? `KES ${Number(viewOrder.balanceDue).toLocaleString()}` : '—'}</span>
+                  </div>
+                </div>
+
+                {/* Payments */}
+                {viewOrder.payments?.length > 0 && (
+                  <>
+                    <p className="sd-section-heading">Payments</p>
+                    {viewOrder.payments.map(pay => (
+                      <div key={pay.id} className="sd-payment-row">
+                        <span>{PAYMENT_METHODS[pay.method] ?? '—'}</span>
+                        <span className="sd-amount">KES {Number(pay.amount).toLocaleString()}</span>
+                        {pay.mpesaReceiptNo && <span className="sd-muted">Ref: {pay.mpesaReceiptNo}</span>}
+                        <span className="sd-muted">{fmtDate(pay.paidAt)}</span>
+                      </div>
+                    ))}
+                  </>
+                )}
+
+                {/* Status update */}
+                {allowedNext.length > 0 && (
+                  <>
+                    <p className="sd-section-heading">Update status</p>
+                    <div className="sd-field">
+                      <label className="sd-label">Move to</label>
+                      <select className="sd-input" value={newStatus} onChange={e => { setNewStatus(e.target.value); setStatusError(null); }}>
+                        <option value="">— select —</option>
+                        {allowedNext.map(v => {
+                          const si = orderStatusInfo(v);
+                          return <option key={v} value={v}>{si.label}</option>;
+                        })}
+                      </select>
+                    </div>
+                    {parseInt(newStatus) === 2 && (
+                      <div className="sd-field">
+                        <label className="sd-label">Tracking number <span className="sd-required">*</span></label>
+                        <input className="sd-input" placeholder="e.g. TRK123456" value={trackingNo} onChange={e => setTrackingNo(e.target.value)} />
+                      </div>
+                    )}
+                    {statusError && <p style={{color:'#b91c1c', fontSize:'13px'}}>{statusError}</p>}
+                    <button className="sd-btn-primary" style={{marginTop:'8px'}} onClick={handleStatusUpdate} disabled={updatingStatus || newStatus === ''}>
+                      {updatingStatus ? 'Updating…' : 'Update status'}
+                    </button>
+                  </>
+                )}
+                {allowedNext.length === 0 && (
+                  <p className="sd-muted" style={{marginTop:'12px', fontSize:'13px'}}>
+                    This order is <strong>{orderStatusInfo(viewOrder.status).label}</strong> — no further status changes allowed.
+                  </p>
+                )}
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {/* ── New order drawer ── */}
+      {newDrawerOpen && (
+        <div className="sd-drawer-overlay" onClick={() => setNewDrawerOpen(false)}>
+          <aside className="sd-drawer sd-drawer-wide" onClick={e => e.stopPropagation()}>
+            <div className="sd-drawer-header">
+              <h3 className="sd-drawer-title">Record new order</h3>
+              <button className="sd-drawer-close" onClick={() => setNewDrawerOpen(false)}>
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <div className="sd-drawer-body">
+              <p className="sd-section-heading">Buyer details</p>
+              <div className="sd-field">
+                <label className="sd-label">Full name <span className="sd-required">*</span></label>
+                <input className="sd-input" placeholder="e.g. Jane Muthoni" value={buyer.name} onChange={setBuyerField('name')} />
+              </div>
+              <div className="sd-row-2">
+                <div className="sd-field">
+                  <label className="sd-label">Phone <span className="sd-required">*</span></label>
+                  <input className="sd-input" placeholder="254700000000" value={buyer.phone} onChange={setBuyerField('phone')} />
+                </div>
+                <div className="sd-field">
+                  <label className="sd-label">Email <span className="sd-optional">(optional)</span></label>
+                  <input className="sd-input" type="email" placeholder="email@example.com" value={buyer.email} onChange={setBuyerField('email')} />
+                </div>
+              </div>
+              <div className="sd-field">
+                <label className="sd-label">Delivery address <span className="sd-optional">(optional)</span></label>
+                <textarea className="sd-input sd-textarea" rows={2} placeholder="e.g. Westlands, Nairobi" value={buyer.address} onChange={setBuyerField('address')} />
+              </div>
+
+              <p className="sd-section-heading">Order items</p>
+              {items.map((it, i) => {
+                const lineTotal = ((parseInt(it.quantity) || 0) * (parseFloat(it.unitPrice) || 0)) - (parseFloat(it.discount) || 0);
+                return (
+                  <div key={i} className="sd-order-item-row">
+                    <select className="sd-input sd-order-sel" value={it.variantId} onChange={setItem(i, 'variantId')}>
+                      <option value="">— pick variant —</option>
+                      {variants.map(v => (
+                        <option key={v.variantId} value={v.variantId}>
+                          {v.productName} / {v.size} / {v.color}
+                        </option>
+                      ))}
+                    </select>
+                    <input className="sd-input sd-order-qty" type="number" min="1" placeholder="Qty" value={it.quantity} onChange={setItem(i, 'quantity')} />
+                    <input className="sd-input sd-order-price" type="number" min="0" placeholder="Unit price" value={it.unitPrice} onChange={setItem(i, 'unitPrice')} />
+                    <input className="sd-input sd-order-disc" type="number" min="0" placeholder="Discount" value={it.discount} onChange={setItem(i, 'discount')} />
+                    <span className="sd-line-total">KES {lineTotal > 0 ? lineTotal.toLocaleString() : '0'}</span>
+                    {items.length > 1 && (
+                      <button className="sd-qty-cancel" onClick={() => removeItem(i)}>
+                        <span className="material-symbols-outlined" style={{fontSize:'16px'}}>close</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button className="sd-add-item" onClick={addItem}>
+                <span className="material-symbols-outlined" style={{fontSize:'16px'}}>add</span>
+                Add another item
+              </button>
+
+              <div className="sd-order-summary">
+                <div className="sd-summary-row sd-summary-total">
+                  <span>Order total</span>
+                  <span className="sd-val-teal">KES {orderTotal > 0 ? orderTotal.toLocaleString() : '0'}</span>
+                </div>
+              </div>
+
+              <p className="sd-section-heading">Payment</p>
+              <div className="sd-pay-methods">
+                {PAYMENT_METHODS.map((m, idx) => (
+                  <button key={idx} className={`sd-pay-btn ${payMethod === idx ? 'sd-pay-active' : ''}`} onClick={() => setPayMethod(idx)}>{m}</button>
+                ))}
+              </div>
+              {payMethod === 0 && (
+                <div className="sd-field" style={{marginTop:'10px'}}>
+                  <label className="sd-label">M-Pesa receipt no.</label>
+                  <input className="sd-input" placeholder="e.g. QHX7Y8Z9..." value={mpesaReceipt} onChange={e => setMpesaReceipt(e.target.value)} />
+                </div>
+              )}
+              <div className="sd-row-2" style={{marginTop:'10px'}}>
+                <div className="sd-field">
+                  <label className="sd-label">Amount paid (KES)</label>
+                  <input className="sd-input" type="number" min="0" placeholder="0" value={amountPaid} onChange={e => setAmountPaid(e.target.value)} />
+                </div>
+                <div className="sd-field">
+                  <label className="sd-label">Balance due</label>
+                  <input className="sd-input sd-balance-input" readOnly value={balanceDue > 0 ? `KES ${balanceDue.toLocaleString()}` : '—'} />
+                </div>
+              </div>
+
+              <div className="sd-field" style={{marginTop:'10px'}}>
+                <label className="sd-label">Notes <span className="sd-optional">(optional)</span></label>
+                <textarea className="sd-input sd-textarea" rows={2} placeholder="Any special instructions..." value={orderNotes} onChange={e => setOrderNotes(e.target.value)} />
+              </div>
+
+              {saveError && <p style={{color:'#b91c1c', fontSize:'13px', marginTop:'8px'}}>{saveError}</p>}
+            </div>
+            <div className="sd-drawer-footer">
+              <button className="sd-btn-primary sd-btn-full" onClick={handleCreateOrder} disabled={saving}>
+                {saving ? 'Saving…' : 'Save order'}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+};
+
+function periodDateRange(period) {
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+  if (period === 'week') {
+    const d = new Date(now); d.setDate(d.getDate() - 6);
+    return { from: d.toISOString().slice(0, 10), to };
+  }
+  if (period === 'last') {
+    const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const last  = new Date(now.getFullYear(), now.getMonth(), 0);
+    return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+  }
+  // month
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  return { from: first.toISOString().slice(0, 10), to };
+}
+
+const STATUS_BAR_COLORS = {
+  'sd-pill-green': '#15803d', 'sd-pill-blue': '#1d4ed8',
+  'sd-pill-teal': '#0f6e56',  'sd-pill-amber': '#b45309', 'sd-pill-red': '#b91c1c',
+};
+
+const SdReportsScreen = () => {
+  const { token } = useAuth();
+  const [period, setPeriod] = useState('month');
+  const [revenueBars, setRevenueBars] = useState([]);
+  const [statusData, setStatusData] = useState(null);
+  const [topProducts, setTopProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const { from, to } = periodDateRange(period);
+    setLoading(true);
+    Promise.all([
+      authApi.getSellerRevenueReport({ from, to, token }),
+      authApi.getSellerOrdersByStatus({ token }),
+      authApi.getSellerTopProducts({ limit: 5, token }),
+    ]).then(([revRes, statusRes, topRes]) => {
+      if (revRes.success)    setRevenueBars(revRes.data);
+      if (statusRes.success) setStatusData(statusRes);
+      if (topRes.success)    setTopProducts(topRes.data);
+      setLoading(false);
+    });
+  }, [period, token]);
+
+  const maxRev = revenueBars.length ? Math.max(...revenueBars.map(b => b.revenue), 1) : 1;
+
+  const statusCounts = statusData ? [
+    { label: 'Pending',   count: statusData.pending,   cls: 'sd-pill-amber' },
+    { label: 'Confirmed', count: statusData.confirmed,  cls: 'sd-pill-teal'  },
+    { label: 'Shipped',   count: statusData.shipped,    cls: 'sd-pill-blue'  },
+    { label: 'Delivered', count: statusData.delivered,  cls: 'sd-pill-green' },
+    { label: 'Cancelled', count: statusData.cancelled,  cls: 'sd-pill-red'   },
+  ] : [];
+  const maxCount = statusCounts.length ? Math.max(...statusCounts.map(s => s.count), 1) : 1;
+
+  const fmtBarLabel = (iso) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <>
+      <div className="sd-period-pills">
+        {[['week','This week'],['month','This month'],['last','Last month']].map(([k, label]) => (
+          <button key={k} className={`sd-period-pill ${period === k ? 'sd-period-active' : ''}`} onClick={() => setPeriod(k)}>{label}</button>
+        ))}
+      </div>
+
+      {loading && <p className="usr-table-state">Loading reports…</p>}
+
+      {!loading && (
+        <>
+          <div className="sd-report-grid">
+            {/* Revenue bar chart */}
+            <div className="sd-panel sd-report-chart-panel">
+              <h4 className="sd-panel-title">Revenue by day</h4>
+              {revenueBars.length === 0
+                ? <p className="sd-muted" style={{padding:'24px 0', textAlign:'center'}}>No revenue data for this period.</p>
+                : (
+                  <div className="sd-bar-chart">
+                    {revenueBars.map(b => (
+                      <div key={b.date} className="sd-bar-col">
+                        <span className="sd-bar-val">
+                          {b.revenue >= 1000 ? `KES ${(b.revenue/1000).toFixed(1)}k` : `KES ${b.revenue}`}
+                        </span>
+                        <div className="sd-bar-track">
+                          <div className="sd-bar-fill" style={{height:`${(b.revenue/maxRev)*100}%`}} />
+                        </div>
+                        <span className="sd-bar-day">{fmtBarLabel(b.date)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )
+              }
+            </div>
+
+            {/* Orders by status */}
+            <div className="sd-panel sd-report-status-panel">
+              <h4 className="sd-panel-title">Orders by status</h4>
+              <div className="sd-status-bars">
+                {statusCounts.map(s => (
+                  <div key={s.label} className="sd-status-row">
+                    <span className={`sd-pill ${s.cls}`}>{s.label}</span>
+                    <div className="sd-status-track">
+                      <div className="sd-status-fill" style={{width:`${(s.count/maxCount)*100}%`, background: STATUS_BAR_COLORS[s.cls]}} />
+                    </div>
+                    <span className="sd-status-count">{s.count}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Top products */}
+          <div className="sd-panel">
+            <div className="sd-panel-header">
+              <h4 className="sd-panel-title">Top products</h4>
+            </div>
+            <div className="sd-table-wrap">
+              {topProducts.length === 0
+                ? <p className="sd-muted" style={{padding:'24px', textAlign:'center'}}>No sales data yet.</p>
+                : (
+                  <table className="sd-table">
+                    <thead>
+                      <tr><th>Product</th><th>Category</th><th>Units sold</th><th>Revenue</th></tr>
+                    </thead>
+                    <tbody>
+                      {topProducts.map(p => (
+                        <tr key={p.productId}>
+                          <td>
+                            <div className="sd-product-cell">
+                              {p.mainImageUrl
+                                ? <img src={p.mainImageUrl} alt={p.productName} className="sd-product-thumb" style={{objectFit:'cover'}} />
+                                : <div className="sd-product-thumb" />}
+                              <span>{p.productName}</span>
+                            </div>
+                          </td>
+                          <td><span className={`sd-cat-badge ${sdCatClass(p.categoryName)}`}>{p.categoryName}</span></td>
+                          <td>{p.unitsSold}</td>
+                          <td className="sd-amount">KES {Number(p.revenue).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              }
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+};
+
+/* ── Seller dashboard shell ── */
+const SellerDashboard = ({ user, logout }) => {
+  const [activeNav, setActiveNav] = useState('dashboard');
+
+  const navItems = [
+    { key: 'dashboard', icon: 'dashboard',    label: 'Dashboard'  },
+    { key: 'products',  icon: 'apparel',       label: 'Products'   },
+    { key: 'inventory', icon: 'inventory_2',   label: 'Inventory'  },
+    { key: 'orders',    icon: 'shopping_cart', label: 'Orders'     },
+    { key: 'reports',   icon: 'bar_chart',     label: 'Reports'    },
+  ];
+
+  const pageTitle = { dashboard: 'Dashboard', products: 'Products', inventory: 'Inventory', orders: 'Orders', reports: 'Reports' }[activeNav];
+
+  const renderScreen = () => {
+    if (activeNav === 'dashboard') return <SdDashboardScreen />;
+    if (activeNav === 'products')  return <SdProductsScreen />;
+    if (activeNav === 'inventory') return <SdInventoryScreen />;
+    if (activeNav === 'orders')    return <SdOrdersScreen />;
+    if (activeNav === 'reports')   return <SdReportsScreen />;
+    return null;
+  };
+
+  return (
+    <div className="sd-shell">
+      {/* Sidebar */}
+      <aside className="sd-sidebar">
+        <div className="sd-sidebar-brand">
+          <div className="sd-brand-avatar">JB</div>
+          <div>
+            <p className="sd-brand-name">Jane's Boutique</p>
+            <p className="sd-brand-sub">Fashion Store</p>
+          </div>
+        </div>
+
+        <nav className="sd-nav">
+          {navItems.map(item => (
+            <button
+              key={item.key}
+              className={`sd-nav-item ${activeNav === item.key ? 'sd-nav-active' : ''}`}
+              onClick={() => setActiveNav(item.key)}
+            >
+              <span className="material-symbols-outlined sd-nav-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sd-sidebar-bottom">
+          <div className="sd-shop-cta">
+            <span className="material-symbols-outlined sd-cta-lock">lock</span>
+            <div>
+              <p className="sd-cta-title">Set up your shop</p>
+              <p className="sd-cta-sub">Unlock your online storefront</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main area */}
+      <div className="sd-main-wrap">
+        {/* Header */}
+        <header className="sd-header">
+          <h2 className="sd-header-title">{pageTitle}</h2>
+          <div className="sd-header-right">
+            <button className="sd-bell">
+              <span className="material-symbols-outlined">notifications</span>
+            </button>
+            <div className="sd-header-user">
+              <span className="sd-header-name">{user || 'Jane'}</span>
+              <div className="sd-header-avatar">{(user || 'J')[0].toUpperCase()}</div>
+            </div>
+            <button className="sd-signout" onClick={() => logout()}>
+              <LogOut size={16} />
+            </button>
+          </div>
+        </header>
+
+        {/* Content */}
+        <main className="sd-content">
+          {renderScreen()}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+const SimpleDashboard = ({ roleKey, user, logout }) => {
   const config = sidebarConfig[roleKey] || sidebarConfig.customer;
   const [activeNav, setActiveNav] = useState(config.nav[0]?.key);
 
@@ -930,15 +2366,12 @@ const SimpleDashboard = ({ roleKey, user, logout, navigate }) => {
 /* ── Root export ── */
 const Dashboard = () => {
   const { role: jwtRole, user, logout } = useAuth();
-  const navigate = useNavigate();
 
   const roleKey = jwtRole === 'User' ? 'customer' : (jwtRole?.toLowerCase() || 'customer');
 
-  if (roleKey === 'admin') {
-    return <AdminDashboard logout={logout} navigate={navigate} />;
-  }
-
-  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} navigate={navigate} />;
+  if (roleKey === 'admin') return <AdminDashboard logout={logout} />;
+  if (roleKey === 'owner' || roleKey === 'seller') return <SellerDashboard user={user} logout={logout} />;
+  return <SimpleDashboard roleKey={roleKey} user={user} logout={logout} />;
 };
 
 export default Dashboard;
