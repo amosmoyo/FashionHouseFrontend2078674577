@@ -2210,26 +2210,638 @@ const SdReportsScreen = () => {
   );
 };
 
+/* ══════════════════════════════════════════════
+   BOOKS SCREEN
+   ══════════════════════════════════════════════ */
+
+function booksPeriodDates(period) {
+  const now = new Date();
+  if (period === 'week') {
+    const from = new Date(now); from.setDate(from.getDate() - 6); from.setHours(0,0,0,0);
+    return { from: from.toISOString().slice(0,10), to: now.toISOString().slice(0,10) };
+  }
+  if (period === 'last') {
+    const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const to   = new Date(now.getFullYear(), now.getMonth(), 0);
+    return { from: from.toISOString().slice(0,10), to: to.toISOString().slice(0,10) };
+  }
+  // month (default)
+  const from = new Date(now.getFullYear(), now.getMonth(), 1);
+  return { from: from.toISOString().slice(0,10), to: now.toISOString().slice(0,10) };
+}
+
+function fmtEntryDate(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-KE', { day: 'numeric', month: 'short' });
+}
+
+function pctChange(current, previous) {
+  if (!previous || previous === 0) return null;
+  const diff = ((current - previous) / Math.abs(previous)) * 100;
+  return diff.toFixed(1);
+}
+
+const EXPENSE_CATEGORIES = ['Stock', 'Labour', 'Rent', 'Transport', 'Utilities', 'Other'];
+const TYPE_PARAM = { all: '', income: '0', expense: '1' };
+
+const EMPTY_FORM = () => ({ description: '', amount: '', category: 'Stock', date: new Date().toISOString().slice(0,10), payMethod: 'Cash', receipt: '' });
+
+const SdBooksScreen = () => {
+  const { token } = useAuth();
+
+  /* ── period & filter state ── */
+  const [period, setPeriod]         = useState('month');
+  const [filterType, setFilterType] = useState('all');
+  const [filterCat, setFilterCat]   = useState('all');
+  const [page, setPage]             = useState(1);
+
+  /* ── API data ── */
+  const [summary, setSummary]       = useState(null);
+  const [prevSummary, setPrevSummary] = useState(null);
+  const [entries, setEntries]       = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [entriesLoading, setEntriesLoading] = useState(true);
+  const [entriesError, setEntriesError]     = useState(null);
+
+  /* ── drawer state ── */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editEntry, setEditEntry]   = useState(null); // null = add mode, entry = edit mode
+  const [saving, setSaving]         = useState(false);
+  const [saveError, setSaveError]   = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [toast, setToast]           = useState(null);
+
+  /* ── form state ── */
+  const [form, setForm]             = useState(EMPTY_FORM());
+  const [formErrors, setFormErrors] = useState({});
+  const setF = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
+
+  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+
+  /* ── fetch summary (current + previous period for % change) ── */
+  const fetchSummary = async (p) => {
+    setSummaryLoading(true);
+    const { from, to } = booksPeriodDates(p);
+    const [curr, prev] = await Promise.all([
+      authApi.getBooksSummary({ period: p === 'last' ? 'lastmonth' : p, from, to, token }),
+      authApi.getBooksEntriesPrev({ period: p, token }),
+    ]);
+    setSummary(curr.success ? curr : null);
+    setPrevSummary(prev.success ? prev : null);
+    setSummaryLoading(false);
+  };
+
+  /* ── fetch entries (server-side filtered + paginated) ── */
+  const fetchEntries = async (p, fType, fCat, pg) => {
+    setEntriesLoading(true);
+    setEntriesError(null);
+    const { from, to } = booksPeriodDates(p);
+    const typeParam = TYPE_PARAM[fType];
+    const result = await authApi.getBooksEntries({
+      period: p === 'last' ? 'lastmonth' : p,
+      from,
+      to,
+      type: typeParam,
+      category: fCat !== 'all' ? fCat : undefined,
+      page: pg,
+      pageSize: 20,
+      token,
+    });
+    setEntriesLoading(false);
+    if (!result.success) { setEntriesError('Failed to load entries.'); return; }
+    setEntries(result.data || []);
+    setTotalCount(result.totalCount || 0);
+    setTotalPages(result.totalPages || 1);
+  };
+
+  /* ── initial load + reload when period/filter/page changes ── */
+  useEffect(() => {
+    fetchSummary(period);
+    setPage(1);
+    fetchEntries(period, filterType, filterCat, 1);
+  }, [period]);
+
+  useEffect(() => {
+    setPage(1);
+    fetchEntries(period, filterType, filterCat, 1);
+  }, [filterType, filterCat]);
+
+  useEffect(() => {
+    fetchEntries(period, filterType, filterCat, page);
+  }, [page]);
+
+  /* ── drawer helpers ── */
+  const openAdd = () => {
+    setEditEntry(null);
+    setForm(EMPTY_FORM());
+    setFormErrors({});
+    setSaveError(null);
+    setDrawerOpen(true);
+  };
+
+  const openEdit = (entry) => {
+    setEditEntry(entry);
+    setForm({
+      description: entry.description,
+      amount:      String(entry.amount),
+      category:    entry.category || 'Stock',
+      date:        entry.entryDate ? entry.entryDate.slice(0,10) : new Date().toISOString().slice(0,10),
+      payMethod:   entry.paymentMethod || 'Cash',
+      receipt:     entry.receiptNo || '',
+    });
+    setFormErrors({});
+    setSaveError(null);
+    setDrawerOpen(true);
+  };
+
+  const validateForm = () => {
+    const errors = {};
+    if (!form.description.trim()) errors.description = true;
+    if (!form.amount || isNaN(parseFloat(form.amount)) || parseFloat(form.amount) <= 0) errors.amount = true;
+    if (!form.category) errors.category = true;
+    if (!form.date) errors.date = true;
+    return errors;
+  };
+
+  const saveExpense = async () => {
+    const errors = validateForm();
+    if (Object.keys(errors).length) { setFormErrors(errors); return; }
+    setSaving(true);
+    setSaveError(null);
+    const payload = {
+      description:   form.description.trim(),
+      amount:        parseFloat(form.amount),
+      category:      form.category,
+      entryDate:     new Date(form.date).toISOString(),
+      paymentMethod: form.payMethod,
+      receiptNo:     form.receipt.trim() || undefined,
+      token,
+    };
+    let result;
+    if (editEntry) {
+      result = await authApi.updateBooksExpense({ id: editEntry.id, ...payload });
+    } else {
+      result = await authApi.createBooksExpense(payload);
+    }
+    setSaving(false);
+    if (!result.success) { setSaveError(result.error || 'Failed to save.'); return; }
+    setDrawerOpen(false);
+    showToast(editEntry ? 'Expense updated' : 'Expense added');
+    fetchSummary(period);
+    fetchEntries(period, filterType, filterCat, page);
+  };
+
+  const deleteEntry = async (entry) => {
+    if (!entry.canDelete) return;
+    setDeletingId(entry.id);
+    const result = await authApi.deleteBooksExpense({ id: entry.id, token });
+    setDeletingId(null);
+    if (result.success) {
+      showToast('Expense deleted');
+      fetchSummary(period);
+      fetchEntries(period, filterType, filterCat, page);
+    }
+  };
+
+  /* ── derived values ── */
+  const KES = v => `KES ${Math.abs(v).toLocaleString()}`;
+
+  const income  = summary?.income    ?? 0;
+  const expense = summary?.expenses  ?? 0;
+  const profit  = summary?.netProfit ?? 0;
+
+  const incomePct  = prevSummary ? pctChange(income,  prevSummary.income)    : null;
+  const expensePct = prevSummary ? pctChange(expense, prevSummary.expenses)  : null;
+  const profitPct  = prevSummary ? pctChange(profit,  prevSummary.netProfit) : null;
+
+  const PERIODS = [['week','This week'],['month','This month'],['last','Last month'],['custom','Custom']];
+
+  const TrendBadge = ({ pct, invertGood }) => {
+    if (pct === null) return null;
+    const num = parseFloat(pct);
+    const isGood = invertGood ? num <= 0 : num >= 0;
+    return (
+      <div className={`bk-card-trend ${isGood ? 'bk-trend-up' : 'bk-trend-down'}`}>
+        <span className="material-symbols-outlined" style={{fontSize:'14px'}}>{num >= 0 ? 'trending_up' : 'trending_down'}</span>
+        <span>{num >= 0 ? '+' : ''}{pct}% vs last period</span>
+      </div>
+    );
+  };
+
+  return (
+    <>
+      {toast && <div className="bk-toast">{toast}</div>}
+
+      {/* Period selector */}
+      <div className="bk-period-bar">
+        <div className="bk-period-group">
+          {PERIODS.map(([k, label]) => (
+            <button key={k} className={`bk-period-btn ${period === k ? 'bk-period-btn-active' : ''}`} onClick={() => setPeriod(k)}>{label}</button>
+          ))}
+        </div>
+        <button className="bk-export-btn">
+          <span className="material-symbols-outlined" style={{fontSize:'18px'}}>download</span>
+          Export Report
+        </button>
+      </div>
+
+      {/* Summary cards */}
+      <div className="bk-cards">
+        <div className="bk-card">
+          <div>
+            <p className="bk-card-label">Income</p>
+            <p className="bk-card-value bk-val-income">{summaryLoading ? '…' : KES(income)}</p>
+            <p className="bk-card-note">From your sales</p>
+          </div>
+          <TrendBadge pct={incomePct} invertGood={false} />
+        </div>
+        <div className="bk-card">
+          <div>
+            <p className="bk-card-label">Expenses</p>
+            <p className="bk-card-value bk-val-expense">{summaryLoading ? '…' : KES(expense)}</p>
+            <p className="bk-card-note">What you spent</p>
+          </div>
+          <TrendBadge pct={expensePct} invertGood={true} />
+        </div>
+        <div className="bk-card">
+          <div>
+            <p className="bk-card-label">Net Profit</p>
+            <p className="bk-card-value" style={{color: profit >= 0 ? '#3b42c4' : '#e54b4b'}}>
+              {summaryLoading ? '…' : (profit < 0 ? '−' : '') + KES(profit)}
+            </p>
+            <p className="bk-card-note">Income – Expenses</p>
+          </div>
+          <TrendBadge pct={profitPct} invertGood={false} />
+        </div>
+      </div>
+
+      {/* All entries header + filters */}
+      <div className="bk-entries-bar">
+        <h3 className="bk-entries-title">All entries</h3>
+        <div className="bk-entries-right">
+          <div className="bk-filters">
+            <select className="bk-select" value={filterType} onChange={e => setFilterType(e.target.value)}>
+              <option value="all">All types</option>
+              <option value="income">Income only</option>
+              <option value="expense">Expenses only</option>
+            </select>
+            <select className="bk-select" value={filterCat} onChange={e => setFilterCat(e.target.value)}>
+              <option value="all">All categories</option>
+              {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <button className="bk-add-btn" onClick={openAdd}>
+            <span className="material-symbols-outlined" style={{fontSize:'18px'}}>add</span>
+            Add expense
+          </button>
+        </div>
+      </div>
+
+      {/* Ledger table */}
+      <div className="bk-table-wrap">
+        <table className="bk-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description</th>
+              <th>Category</th>
+              <th>Amount</th>
+              <th>Type</th>
+              <th style={{width:'72px'}}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {entriesLoading && (
+              <tr><td colSpan={6} className="bk-empty">Loading…</td></tr>
+            )}
+            {!entriesLoading && entriesError && (
+              <tr><td colSpan={6} className="bk-empty" style={{color:'#e54b4b'}}>{entriesError}</td></tr>
+            )}
+            {!entriesLoading && !entriesError && entries.length === 0 && (
+              <tr><td colSpan={6} className="bk-empty">No entries for this period.</td></tr>
+            )}
+            {!entriesLoading && entries.map(e => {
+              const isIncome = e.type === 'Income';
+              const isDeleting = deletingId === e.id;
+              return (
+                <tr key={e.id} className="bk-row" style={isDeleting ? {opacity:0.4} : {}}>
+                  <td className="bk-td-muted">{fmtEntryDate(e.entryDate)}</td>
+                  <td className="bk-td-desc">{e.description}</td>
+                  <td className="bk-td-muted">{e.category || '—'}</td>
+                  <td className={`bk-td-amount ${isIncome ? 'bk-amount-income' : 'bk-amount-expense'}`}>
+                    {e.formattedAmount || (isIncome ? '+ ' : '− ') + `KES ${e.amount.toLocaleString()}`}
+                  </td>
+                  <td>
+                    <span className={`bk-type-pill ${isIncome ? 'bk-pill-income' : 'bk-pill-expense'}`}>
+                      {e.type}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="bk-row-actions">
+                      {e.canEdit && (
+                        <button className="bk-action-btn" onClick={() => openEdit(e)} title="Edit">
+                          <span className="material-symbols-outlined" style={{fontSize:'16px'}}>edit</span>
+                        </button>
+                      )}
+                      {e.canDelete && (
+                        <button className="bk-del-btn" onClick={() => deleteEntry(e)} disabled={isDeleting} title="Delete">
+                          <span className="material-symbols-outlined" style={{fontSize:'16px'}}>delete</span>
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="bk-table-footer">
+          <span className="bk-td-muted">
+            {totalCount > 0 ? `Showing ${entries.length} of ${totalCount} entries` : 'No entries'}
+          </span>
+          {totalPages > 1 && (
+            <div className="bk-pagination">
+              <button className="bk-page-btn" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                <span className="material-symbols-outlined">chevron_left</span>
+              </button>
+              <span className="bk-td-muted" style={{fontSize:'12px'}}>Page {page} of {totalPages}</span>
+              <button className="bk-page-btn" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+                <span className="material-symbols-outlined">chevron_right</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add / Edit expense drawer */}
+      {drawerOpen && (
+        <div className="bk-overlay" onClick={() => setDrawerOpen(false)}>
+          <aside className="bk-drawer" onClick={e => e.stopPropagation()}>
+            <div className="bk-drawer-head">
+              <h3 className="bk-drawer-title">{editEntry ? 'Edit expense' : 'Add expense'}</h3>
+              <button className="bk-drawer-close" onClick={() => setDrawerOpen(false)}>
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <div className="bk-drawer-body">
+              {saveError && <p style={{color:'#ba1a1a', fontSize:'13px', background:'#ffdad6', borderRadius:'6px', padding:'8px 12px', margin:'0'}}>{saveError}</p>}
+
+              <div className="bk-field">
+                <label className="bk-label">What did you spend on? <span className="bk-req">*</span></label>
+                <input
+                  className={`bk-input ${formErrors.description ? 'bk-input-err' : ''}`}
+                  type="text"
+                  placeholder="e.g. Fabric for summer collection"
+                  value={form.description}
+                  onChange={setF('description')}
+                />
+                {formErrors.description && <span className="bk-err-msg">Required</span>}
+              </div>
+
+              <div className="bk-row2">
+                <div className="bk-field">
+                  <label className="bk-label">Amount (KES) <span className="bk-req">*</span></label>
+                  <input
+                    className={`bk-input ${formErrors.amount ? 'bk-input-err' : ''}`}
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={form.amount}
+                    onChange={setF('amount')}
+                  />
+                  {formErrors.amount && <span className="bk-err-msg">Required</span>}
+                </div>
+                <div className="bk-field">
+                  <label className="bk-label">Category <span className="bk-req">*</span></label>
+                  <div className="bk-select-wrap">
+                    <select className="bk-input bk-select-native" value={form.category} onChange={setF('category')}>
+                      {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <span className="material-symbols-outlined bk-select-icon">expand_more</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bk-row2">
+                <div className="bk-field">
+                  <label className="bk-label">Date <span className="bk-req">*</span></label>
+                  <input className="bk-input" type="date" value={form.date} onChange={setF('date')} />
+                </div>
+                <div className="bk-field">
+                  <label className="bk-label">Payment method</label>
+                  <div className="bk-select-wrap">
+                    <select className="bk-input bk-select-native" value={form.payMethod} onChange={setF('payMethod')}>
+                      {['Cash','MPesa','Bank','Other'].map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                    <span className="material-symbols-outlined bk-select-icon">expand_more</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bk-field">
+                <label className="bk-label">M-Pesa receipt / ref</label>
+                <input className="bk-input" type="text" placeholder="e.g. QHK7A2XZPL" value={form.receipt} onChange={setF('receipt')} />
+                <span className="bk-helper">Leave blank if paid cash</span>
+              </div>
+            </div>
+
+            <div className="bk-drawer-foot">
+              <button className="bk-save-btn" onClick={saveExpense} disabled={saving}>
+                {saving ? 'Saving…' : editEntry ? 'Save changes' : 'Save expense'}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+};
+
+/* ══════════════════════════════════════════════
+   PROFILE & SETTINGS SCREEN
+   ══════════════════════════════════════════════ */
+const SdProfileScreen = ({ onProfileLoaded }) => {
+  const { token } = useAuth();
+  const [tab, setTab] = useState('info');
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState(null);
+
+  const [pwd, setPwd]           = useState({ current: '', newPwd: '', confirm: '' });
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew]         = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [toast, setToast] = useState(null);
+  const setP = k => e => setPwd(p => ({ ...p, [k]: e.target.value }));
+
+  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+
+  useEffect(() => {
+    authApi.getSellerProfile({ token }).then(res => {
+      if (res.success) {
+        setProfile(res);
+        if (onProfileLoaded) onProfileLoaded(res);
+      }
+      setLoading(false);
+    });
+  }, [token]);
+
+  const savePassword = async () => {
+    if (!pwd.current) { setPwdError('Current password is required.'); return; }
+    if (!pwd.newPwd || !pwd.confirm) { setPwdError('All fields are required.'); return; }
+    if (pwd.newPwd.length < 8) { setPwdError('New password must be at least 8 characters.'); return; }
+    if (!/\d/.test(pwd.newPwd)) { setPwdError('New password must contain at least one number.'); return; }
+    if (!/[#@!$%^&*]/.test(pwd.newPwd)) { setPwdError('New password must contain at least one special character (#, @, !, etc.).'); return; }
+    if (pwd.newPwd !== pwd.confirm) { setPwdError('New password and confirm password do not match.'); return; }
+    setPwdError('');
+    setPwdSaving(true);
+    const res = await authApi.changeSellerPassword({ token, currentPassword: pwd.current, newPassword: pwd.newPwd, confirmPassword: pwd.confirm });
+    setPwdSaving(false);
+    if (!res.success) { setPwdError(res.error || 'Failed to change password.'); return; }
+    setPwd({ current: '', newPwd: '', confirm: '' });
+    showToast('Password changed successfully');
+  };
+
+  const TABS = [['info','Personal info'],['password','Change password'],['store','Store details']];
+
+  const avatarLetter = profile?.storeName?.[0]?.toUpperCase() || profile?.fullName?.[0]?.toUpperCase() || '?';
+
+  return (
+    <>
+      {toast && <div className="bk-toast">{toast}</div>}
+
+      <div className="pf-tabs">
+        {TABS.map(([k, label]) => (
+          <button key={k} className={`pf-tab ${tab === k ? 'pf-tab-active' : ''}`} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+
+      {/* ── Tab 1: Personal info ── */}
+      {tab === 'info' && (
+        <div className="pf-card">
+          <div className="pf-approval-notice">
+            <span className="material-symbols-outlined" style={{fontSize:'18px',flexShrink:0}}>info</span>
+            To update your profile information, please contact the admin. All changes require admin approval.
+          </div>
+
+          {loading ? (
+            <p className="pf-loading">Loading profile…</p>
+          ) : profile ? (
+            <>
+              <div className="pf-avatar-row">
+                <div className="pf-avatar-left">
+                  <div className="pf-avatar">{avatarLetter}</div>
+                  <div>
+                    <h4 className="pf-name">{profile.fullName || `${profile.firstName} ${profile.lastName}`}</h4>
+                    <p className="pf-url">{profile.storeName}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pf-grid">
+                <div className="pf-field">
+                  <label className="pf-label">First name</label>
+                  <input className="pf-input pf-input-readonly" type="text" readOnly value={profile.firstName || ''} />
+                </div>
+                <div className="pf-field">
+                  <label className="pf-label">Last name</label>
+                  <input className="pf-input pf-input-readonly" type="text" readOnly value={profile.lastName || ''} />
+                </div>
+                <div className="pf-field">
+                  <label className="pf-label">Phone number</label>
+                  <input className="pf-input pf-input-readonly" type="tel" readOnly value={profile.phone || ''} />
+                </div>
+                <div className="pf-field">
+                  <label className="pf-label">Email</label>
+                  <input className="pf-input pf-input-readonly" type="email" readOnly value={profile.email || ''} />
+                </div>
+              </div>
+
+              <div className="pf-field" style={{marginTop:'8px'}}>
+                <label className="pf-label">Store name</label>
+                <input className="pf-input pf-input-readonly" type="text" readOnly value={profile.storeName || ''} />
+              </div>
+            </>
+          ) : (
+            <p className="pf-loading">Could not load profile.</p>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab 2: Change password ── */}
+      {tab === 'password' && (
+        <div className="pf-card" style={{maxWidth:'560px'}}>
+          {pwdError && <p className="pf-err-banner">{pwdError}</p>}
+          <div className="pf-pw-stack">
+            {[
+              { key:'current', label:'Current password', show: showCurrent, toggle: () => setShowCurrent(v => !v) },
+              { key:'newPwd',  label:'New password',     show: showNew,     toggle: () => setShowNew(v => !v),     hint:'Min 8 characters · at least one number · one special character (#, @, !…)' },
+              { key:'confirm', label:'Confirm new password', show: showConfirm, toggle: () => setShowConfirm(v => !v) },
+            ].map(({ key, label, show, toggle, hint }) => (
+              <div className="pf-field" key={key}>
+                <label className="pf-label">{label} <span className="pf-req">*</span></label>
+                {hint && <p className="pf-hint">{hint}</p>}
+                <div className="pf-pw-wrap">
+                  <input className="pf-input" type={show ? 'text' : 'password'} value={pwd[key]} onChange={setP(key)} placeholder="••••••••" style={{paddingRight:'40px'}} />
+                  <button type="button" className="pf-pw-eye" onClick={toggle}>
+                    <Eye size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="pf-footer">
+            <button className="pf-cancel-btn" disabled={pwdSaving} onClick={() => { setPwd({ current:'', newPwd:'', confirm:'' }); setPwdError(''); }}>Cancel</button>
+            <button className="pf-save-btn" disabled={pwdSaving} onClick={savePassword}>{pwdSaving ? 'Saving…' : 'Save changes'}</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Tab 3: Store details ── */}
+      {tab === 'store' && (
+        <div className="pf-card pf-store-soon" style={{maxWidth:'560px'}}>
+          <span className="material-symbols-outlined pf-soon-icon">storefront</span>
+          <h4 className="pf-soon-title">Shop setup coming soon</h4>
+          <p className="pf-soon-sub">Once your shop is active you'll see your store URL, plan, status, and more here.</p>
+        </div>
+      )}
+    </>
+  );
+};
+
 /* ── Seller dashboard shell ── */
 const SellerDashboard = ({ user, logout }) => {
+  const { token } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [sellerProfile, setSellerProfile] = useState(null);
 
-  const navItems = [
+  useEffect(() => {
+    authApi.getSellerProfile({ token }).then(res => { if (res.success) setSellerProfile(res); });
+  }, [token]);
+
+  const mainNavItems = [
     { key: 'dashboard', icon: 'dashboard',    label: 'Dashboard'  },
     { key: 'products',  icon: 'apparel',       label: 'Products'   },
     { key: 'inventory', icon: 'inventory_2',   label: 'Inventory'  },
     { key: 'orders',    icon: 'shopping_cart', label: 'Orders'     },
+    { key: 'books',     icon: 'menu_book',     label: 'Books'      },
     { key: 'reports',   icon: 'bar_chart',     label: 'Reports'    },
   ];
 
-  const pageTitle = { dashboard: 'Dashboard', products: 'Products', inventory: 'Inventory', orders: 'Orders', reports: 'Reports' }[activeNav];
+  const pageTitle = { dashboard: 'Dashboard', products: 'Products', inventory: 'Inventory', orders: 'Orders', books: 'Books', reports: 'Reports', profile: 'Profile & settings' }[activeNav];
 
   const renderScreen = () => {
     if (activeNav === 'dashboard') return <SdDashboardScreen />;
     if (activeNav === 'products')  return <SdProductsScreen />;
     if (activeNav === 'inventory') return <SdInventoryScreen />;
     if (activeNav === 'orders')    return <SdOrdersScreen />;
+    if (activeNav === 'books')     return <SdBooksScreen />;
     if (activeNav === 'reports')   return <SdReportsScreen />;
+    if (activeNav === 'profile')   return <SdProfileScreen onProfileLoaded={setSellerProfile} />;
     return null;
   };
 
@@ -2238,15 +2850,15 @@ const SellerDashboard = ({ user, logout }) => {
       {/* Sidebar */}
       <aside className="sd-sidebar">
         <div className="sd-sidebar-brand">
-          <div className="sd-brand-avatar">JB</div>
-          <div>
-            <p className="sd-brand-name">Jane's Boutique</p>
+          <div className="sd-brand-avatar">{sellerProfile?.storeName?.[0]?.toUpperCase() || (user || 'S')[0].toUpperCase()}</div>
+          <div className="sd-brand-text">
+            <p className="sd-brand-name">{sellerProfile?.storeName || 'My Store'}</p>
             <p className="sd-brand-sub">Fashion Store</p>
           </div>
         </div>
 
         <nav className="sd-nav">
-          {navItems.map(item => (
+          {mainNavItems.map(item => (
             <button
               key={item.key}
               className={`sd-nav-item ${activeNav === item.key ? 'sd-nav-active' : ''}`}
@@ -2278,10 +2890,15 @@ const SellerDashboard = ({ user, logout }) => {
             <button className="sd-bell">
               <span className="material-symbols-outlined">notifications</span>
             </button>
-            <div className="sd-header-user">
-              <span className="sd-header-name">{user || 'Jane'}</span>
-              <div className="sd-header-avatar">{(user || 'J')[0].toUpperCase()}</div>
-            </div>
+            <button
+              className="sd-header-user"
+              onClick={() => setActiveNav('profile')}
+              title="Profile & settings"
+            >
+              <div className={`sd-header-avatar ${activeNav === 'profile' ? 'sd-header-avatar-active' : ''}`}>
+                {sellerProfile?.storeName?.[0]?.toUpperCase() || (user || 'S')[0].toUpperCase()}
+              </div>
+            </button>
             <button className="sd-signout" onClick={() => logout()}>
               <LogOut size={16} />
             </button>

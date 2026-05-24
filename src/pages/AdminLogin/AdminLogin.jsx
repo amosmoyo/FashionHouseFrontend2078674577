@@ -29,7 +29,7 @@ const AdminLogin = () => {
       return;
     }
     auth.login(result.token, null, { refreshToken: result.refreshToken, expiration: result.expiration });
-    navigate('/dashboard');
+    navigate('/admin-dashboard');
   };
 
   return (
