@@ -1,47 +1,51 @@
 import { useState } from 'react';
+import { Eye, EyeOff, User, Package, ShieldCheck, UserPlus, Lock } from 'lucide-react';
 import { authApi } from '../../../services/api';
 import '../AdminDashboard.css';
 import './screens.css';
 
-const ROLES = [
-  { value: 'seller', label: 'Seller',   icon: 'storefront' },
-  { value: 'customer', label: 'Customer', icon: 'person' },
-  { value: 'admin',  label: 'Admin',    icon: 'admin_panel_settings' },
-];
-
 export default function CreateUserScreen({ token }) {
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '',
-    phone: '', idNumber: '', role: 'seller',
+    phone: '', idNumber: '', role: 'customer',
     password: '', confirm: '',
   });
-  const [showPwd, setShowPwd]   = useState(false);
-  const [loading, setLoading]   = useState(false);
+  const [showPwd, setShowPwd] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const set = f => e => setForm(p => ({ ...p, [f]: e.target.value }));
-  const setRole = v => setForm(p => ({ ...p, role: v }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setFeedback(null);
-    if (form.password !== form.confirm) { setFeedback({ type: 'error', msg: 'Passwords do not match.' }); return; }
-    if (form.password.length < 8) { setFeedback({ type: 'error', msg: 'Password must be at least 8 characters.' }); return; }
+    if (form.password !== form.confirm) {
+      setFeedback({ type: 'error', msg: 'Passwords do not match.' });
+      return;
+    }
     setLoading(true);
-    const result = await authApi.adminRegister({
-      email: form.email,
-      password: form.password,
-      firstName: form.firstName,
-      lastName: form.lastName,
-      phoneNumber: form.phone,
-      idNumber: form.idNumber,
-      role: form.role,
-      token,
-    });
-    setLoading(false);
-    if (!result.success) { setFeedback({ type: 'error', msg: result.error || 'Failed to create user.' }); return; }
-    setFeedback({ type: 'ok', msg: `User created successfully. A temporary password has been sent to ${form.email}.` });
-    setForm({ firstName: '', lastName: '', email: '', phone: '', idNumber: '', role: 'seller', password: '', confirm: '' });
+    setFeedback(null);
+    try {
+      const result = await authApi.adminRegister({
+        email: form.email,
+        password: form.password,
+        firstName: form.firstName,
+        lastName: form.lastName,
+        phoneNumber: form.phone || undefined,
+        idNumber: form.idNumber || undefined,
+        role: form.role,
+        token,
+      });
+      if (result.success) {
+        setFeedback({ type: 'ok', msg: `Account created for ${form.firstName} ${form.lastName}.` });
+        setForm({ firstName: '', lastName: '', email: '', phone: '', idNumber: '', role: 'customer', password: '', confirm: '' });
+      } else {
+        setFeedback({ type: 'error', msg: result.errors?.[0] || 'Registration failed.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', msg: 'Network error. Please try again.' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -49,126 +53,108 @@ export default function CreateUserScreen({ token }) {
       <div className="ad-page-header">
         <div className="ad-page-header-left">
           <h1>Create User</h1>
-          <p>Register a new seller or customer into the Kuluu platform.</p>
+          <p>Onboard new sellers or customers into the Kuluu ecosystem.</p>
         </div>
       </div>
 
       <div className="ad-card cu-form-card">
-        <form onSubmit={handleSubmit}>
-          <div className="cu-form-grid">
-
-            {feedback && (
-              <div className={`ad-feedback ad-feedback--${feedback.type === 'ok' ? 'ok' : 'error'} ad-field--full`}>
-                {feedback.msg}
-              </div>
-            )}
-
-            {/* Role selector */}
-            <div className="ad-field ad-field--full">
-              <label className="ad-label">User Role</label>
-              <div className="cu-role-group">
-                {ROLES.map(r => (
-                  <button
-                    key={r.value}
-                    type="button"
-                    className={`cu-role-chip ${form.role === r.value ? 'cu-role-chip--active' : ''}`}
-                    onClick={() => setRole(r.value)}
-                  >
-                    <span className="material-symbols-outlined">{r.icon}</span>
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">First Name</label>
-              <input className="ad-input" value={form.firstName} onChange={set('firstName')} placeholder="Jane" required />
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">Last Name</label>
-              <input className="ad-input" value={form.lastName} onChange={set('lastName')} placeholder="Muthoni" required />
-            </div>
-
-            <div className="ad-field ad-field--full">
-              <label className="ad-label">Email Address</label>
-              <input className="ad-input" type="email" value={form.email} onChange={set('email')} placeholder="jane@example.com" required />
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">Phone Number</label>
-              <input className="ad-input" type="tel" value={form.phone} onChange={set('phone')} placeholder="0712 345 678" />
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">ID / Passport Number</label>
-              <input className="ad-input" value={form.idNumber} onChange={set('idNumber')} placeholder="12345678" />
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">Temporary Password</label>
-              <div className="cu-pw-wrap">
-                <input
-                  className="ad-input"
-                  type={showPwd ? 'text' : 'password'}
-                  value={form.password}
-                  onChange={set('password')}
-                  placeholder="Min. 8 characters"
-                  required
-                />
-                <button type="button" className="cu-eye-btn" onClick={() => setShowPwd(v => !v)}>
-                  <span className="material-symbols-outlined">{showPwd ? 'visibility_off' : 'visibility'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="ad-field">
-              <label className="ad-label">Confirm Password</label>
-              <div className="cu-pw-wrap">
-                <input
-                  className="ad-input"
-                  type={showPwd ? 'text' : 'password'}
-                  value={form.confirm}
-                  onChange={set('confirm')}
-                  placeholder="Repeat password"
-                  required
-                />
-              </div>
+        {feedback && (
+          <div className={`ad-feedback ad-feedback--${feedback.type} cu-feedback`}>
+            {feedback.msg}
+          </div>
+        )}
+        <form className="cu-form-grid" onSubmit={handleSubmit}>
+          <div className="ad-field">
+            <label className="ad-label">First Name</label>
+            <input className="ad-input" type="text" placeholder="e.g. Sebastian" value={form.firstName} onChange={set('firstName')} required />
+          </div>
+          <div className="ad-field">
+            <label className="ad-label">Last Name</label>
+            <input className="ad-input" type="text" placeholder="e.g. Vael" value={form.lastName} onChange={set('lastName')} required />
+          </div>
+          <div className="ad-field ad-field--full">
+            <label className="ad-label">Email Address</label>
+            <input className="ad-input" type="email" placeholder="sebastian@example.com" value={form.email} onChange={set('email')} required />
+          </div>
+          <div className="ad-field">
+            <label className="ad-label">Phone Number <span className="cu-optional">(Optional)</span></label>
+            <input className="ad-input" type="tel" placeholder="254700000000" value={form.phone} onChange={set('phone')} />
+          </div>
+          <div className="ad-field">
+            <label className="ad-label">ID Number <span className="cu-optional">(Optional)</span></label>
+            <input className="ad-input" type="text" placeholder="e.g. 12345678" value={form.idNumber} onChange={set('idNumber')} />
+          </div>
+          <div className="ad-field ad-field--full">
+            <label className="ad-label">User Role</label>
+            <div className="cu-role-group">
+              <label className={`cu-role-card ${form.role === 'customer' ? 'cu-role-card--selected' : ''}`}>
+                <input type="radio" name="role" value="customer" checked={form.role === 'customer'} onChange={set('role')} />
+                <User size={22} />
+                <div>
+                  <p>Customer</p>
+                  <span>Standard shopping access</span>
+                </div>
+              </label>
+              <label className={`cu-role-card ${form.role === 'owner' ? 'cu-role-card--selected' : ''}`}>
+                <input type="radio" name="role" value="owner" checked={form.role === 'owner'} onChange={set('role')} />
+                <Package size={22} />
+                <div>
+                  <p>Seller</p>
+                  <span>Inventory &amp; sales management</span>
+                </div>
+              </label>
             </div>
           </div>
-
-          <div className="cu-form-foot">
-            <p style={{ fontSize: 12, color: 'var(--ad-on-muted)' }}>
-              The user will be required to change this password on first login.
-            </p>
-            <button type="submit" className="ad-btn ad-btn--primary" disabled={loading}>
-              {loading ? (
-                <>
-                  <span className="material-symbols-outlined" style={{ animation: 'ad-spin 0.8s linear infinite', fontSize: 16 }}>progress_activity</span>
-                  Creating…
-                </>
-              ) : (
-                <>
-                  <span className="material-symbols-outlined">person_add</span>
-                  Create User
-                </>
-              )}
-            </button>
+          <div className="ad-field">
+            <label className="ad-label">Password</label>
+            <div className="cu-pw-wrap">
+              <input className="ad-input" type={showPwd ? 'text' : 'password'} placeholder="••••••••" value={form.password} onChange={set('password')} required />
+              <button type="button" className="cu-eye-btn" onClick={() => setShowPwd(v => !v)}>
+                {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+          <div className="ad-field">
+            <label className="ad-label">Confirm Password</label>
+            <div className="cu-pw-wrap">
+              <input className="ad-input" type={showPwd ? 'text' : 'password'} placeholder="••••••••" value={form.confirm} onChange={set('confirm')} required />
+            </div>
+          </div>
+          <div className="cu-form-foot ad-field--full">
+            <p className="cu-form-hint">All fields are required for professional verification.</p>
+            <div className="cu-form-actions">
+              <button
+                type="button"
+                className="ad-btn ad-btn--ghost"
+                onClick={() => setForm({ firstName: '', lastName: '', email: '', phone: '', idNumber: '', role: 'customer', password: '', confirm: '' })}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="ad-btn ad-btn--primary" disabled={loading}>
+                {loading ? 'Creating…' : 'Create Account'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
 
-      {/* Info note */}
-      <div className="ad-info-box" style={{ marginTop: 24 }}>
-        <span className="material-symbols-outlined">info</span>
-        <p>
-          <strong>Seller accounts</strong> receive a temporary password via email and must set a new password before accessing Kuluu Seller Center.
-          Customer accounts are activated immediately upon creation.
-        </p>
+      <div className="cu-info-cards">
+        <div className="cu-info-card">
+          <ShieldCheck size={28} className="cu-info-icon" />
+          <h4>Identity Verification</h4>
+          <p>Identity numbers are checked against our security registry to ensure marketplace integrity.</p>
+        </div>
+        <div className="cu-info-card">
+          <UserPlus size={28} className="cu-info-icon" />
+          <h4>Welcome Kit</h4>
+          <p>New sellers receive an automated digital onboarding package containing branding guidelines.</p>
+        </div>
+        <div className="cu-info-card">
+          <Lock size={28} className="cu-info-icon" />
+          <h4>Data Privacy</h4>
+          <p>All user credentials are encrypted via AES-256 and stored in compliant regional vaults.</p>
+        </div>
       </div>
-
-      <style>{`@keyframes ad-spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

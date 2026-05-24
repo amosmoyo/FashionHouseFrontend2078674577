@@ -6,6 +6,7 @@ import AdminDashboardScreen   from './screens/AdminDashboardScreen';
 import CreateUserScreen       from './screens/CreateUserScreen';
 import ManageUsersScreen      from './screens/ManageUsersScreen';
 import ResetRequestsScreen    from './screens/ResetRequestsScreen';
+import ResetPasswordScreen    from './screens/ResetPasswordScreen';
 import UserLogsScreen         from './screens/UserLogsScreen';
 import ThemesScreen           from './screens/ThemesScreen';
 import DisputesScreen         from './screens/DisputesScreen';
@@ -27,6 +28,7 @@ const NAV = [
     children: [
       { key: 'create-user',      icon: 'person_add',      label: 'Create User' },
       { key: 'manage-users',     icon: 'manage_accounts', label: 'Manage Users' },
+      { key: 'reset-password',   icon: 'key',             label: 'Reset Password' },
       { key: 'reset-requests',   icon: 'lock_reset',      label: 'Reset Requests' },
     ],
   },
@@ -42,6 +44,7 @@ const SCREEN_MAP = {
   'dashboard':      AdminDashboardScreen,
   'create-user':    CreateUserScreen,
   'manage-users':   ManageUsersScreen,
+  'reset-password': ResetPasswordScreen,
   'reset-requests': ResetRequestsScreen,
   'user-logs':      UserLogsScreen,
   'themes':         ThemesScreen,
@@ -58,7 +61,7 @@ export default function AdminDashboard() {
   const [usersOpen, setUsersOpen]     = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const userKeys = new Set(['create-user', 'manage-users', 'reset-requests']);
+  const userKeys = new Set(['create-user', 'manage-users', 'reset-password', 'reset-requests']);
 
   const handleNav = (key) => {
     if (key === 'users') { setUsersOpen(v => !v); return; }

@@ -1,156 +1,203 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { MoreHorizontal, ChevronLeft, ChevronRight, ShieldCheck, History, AlertTriangle } from 'lucide-react';
 import { authApi } from '../../../services/api';
 import '../AdminDashboard.css';
 import './screens.css';
 
-const MOCK_USERS = [
-  { id: 'KLU-7721', firstName: 'Jane',   lastName: 'Muthoni', email: 'jane@janesboutique.co.ke', phone: '0712 345 678', role: 'Owner',    firstLogin: 'completed', isActive: true  },
-  { id: 'KLU-1092', firstName: 'Peter',  lastName: 'Kamau',   email: 'peter@pkfashion.co.ke',   phone: '0723 456 789', role: 'Owner',    firstLogin: 'pending',   isActive: true  },
-  { id: 'KLU-4432', firstName: 'Amina',  lastName: 'Hassan',  email: 'amina@aminastore.co.ke',  phone: '—',            role: 'Owner',    firstLogin: 'expired',   isActive: true  },
-  { id: 'KLU-9881', firstName: 'David',  lastName: 'Ochieng', email: '—',                        phone: '0756 001 002', role: 'Owner',    firstLogin: 'completed', isActive: true  },
-  { id: 'KLU-0001', firstName: 'John',   lastName: 'Doe',     email: 'john@gmail.com',           phone: '0700 000 000', role: 'Customer', firstLogin: '—',         isActive: false },
-  { id: 'KLU-5561', firstName: 'Grace',  lastName: 'Wanjiku', email: '—',                        phone: '—',            role: 'Owner',    firstLogin: 'pending',   isActive: true  },
-];
-
-const initials = u => `${u.firstName[0]}${u.lastName[0]}`.toUpperCase();
-
-const FirstLoginCell = ({ status }) => {
-  if (status === 'completed') return <span className="ad-badge ad-badge--green"><span style={{width:6,height:6,borderRadius:'50%',background:'#10b981',display:'inline-block'}}/>Completed</span>;
-  if (status === 'pending')   return (
-    <div>
-      <span className="ad-badge ad-badge--amber"><span style={{width:6,height:6,borderRadius:'50%',background:'#f59e0b',display:'inline-block'}}/>Pending</span>
-      <p className="mu-first-login-pending">Temp password active</p>
-    </div>
-  );
-  if (status === 'expired')   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <span className="ad-badge ad-badge--red"><span style={{width:6,height:6,borderRadius:'50%',background:'#ef4444',display:'inline-block'}}/>Expired</span>
-      <button className="mu-resend-btn">Resend</button>
-    </div>
-  );
-  return <span style={{ color: 'var(--ad-on-muted)' }}>—</span>;
-};
-
 export default function ManageUsersScreen({ token }) {
-  const [users, setUsers]       = useState(MOCK_USERS);
-  const [tab, setTab]           = useState('sellers');
-  const [search, setSearch]     = useState('');
-  const [loading, setLoading]   = useState(false);
+  const [users, setUsers] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const pageSize = 10;
 
-  const filtered = users.filter(u => {
-    const matchTab = tab === 'all' ? true : tab === 'sellers' ? u.role !== 'Customer' : u.role === 'Customer';
-    const q = search.toLowerCase();
-    const matchSearch = !q || u.firstName.toLowerCase().includes(q) || u.lastName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-    return matchTab && matchSearch;
-  });
+  const fetchUsers = async (p) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await authApi.getUsers({ page: p, pageSize, token });
+      if (result.success) {
+        setUsers(result.data);
+        setTotalCount(result.totalCount);
+        setTotalPages(result.totalPages || 1);
+      } else {
+        setError('Failed to load users.');
+      }
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const toggleStatus = async (userId) => {
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, isActive: !u.isActive } : u));
+  useEffect(() => { if (token) fetchUsers(1); }, [token]);
+
+  const goToPage = (p) => { setPage(p); fetchUsers(p); };
+
+  const toggleStatus = async (u) => {
+    setTogglingId(u.id);
+    const newStatus = !u.isActive;
+    try {
+      const result = await authApi.updateUserStatus({ userId: u.id, isActive: newStatus, token });
+      if (result.success) {
+        setUsers(prev => prev.map(x => x.id === u.id ? { ...x, isActive: newStatus } : x));
+      } else {
+        setDialog({ msg: result.message || 'Failed to update user status.' });
+      }
+    } catch {
+      setDialog({ msg: 'Connection error. Please check your network and try again.' });
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   return (
     <div>
       <div className="ad-page-header">
         <div className="ad-page-header-left">
-          <h1>Manage Users</h1>
-          <p>View all registered users, first-login status, and account access.</p>
+          <h1>User Registry</h1>
+          <p>Manage administrative access, collaborator roles, and client status within the Kuluu ecosystem.</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div className="ad-search-wrap" style={{ maxWidth: 240 }}>
-            <span className="material-symbols-outlined ad-search-icon">search</span>
-            <input className="ad-search" placeholder="Search users…" value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
+        <div>
+          <button className="ad-btn ad-btn--ghost">Export CSV</button>
         </div>
       </div>
 
       <div className="ad-card">
-        {/* Filters */}
-        <div className="mu-filters">
-          <div className="ad-tabs" style={{ border: 'none', margin: 0 }}>
-            {[
-              { key: 'all',       label: 'All Users' },
-              { key: 'sellers',   label: 'Sellers' },
-              { key: 'customers', label: 'Customers' },
-            ].map(t => (
-              <button key={t.key} className={`ad-tab ${tab === t.key ? 'ad-tab--active' : ''}`} onClick={() => setTab(t.key)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div className="mu-view-select">
-            VIEW: <select><option>Active Only</option><option>All Records</option></select>
-          </div>
-        </div>
-
-        {/* Table */}
         <div className="ad-table-wrap">
           <table className="ad-table">
             <thead>
               <tr>
-                <th>User Details</th>
+                <th>Name</th>
+                <th>Email Address</th>
+                <th>Phone</th>
                 <th>Role</th>
-                <th>Contact</th>
-                <th>First Login</th>
                 <th>Status</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map(u => (
-                <tr key={u.id} style={{ opacity: u.isActive ? 1 : 0.55 }}>
+              {loading && (
+                <tr><td colSpan={6} className="mu-table-state">Loading users…</td></tr>
+              )}
+              {!loading && error && (
+                <tr><td colSpan={6} className="mu-table-state mu-table-state--error">{error}</td></tr>
+              )}
+              {!loading && !error && users.length === 0 && (
+                <tr><td colSpan={6} className="mu-table-state">No users found.</td></tr>
+              )}
+              {!loading && !error && users.map(u => (
+                <tr key={u.id} className={!u.isActive ? 'mu-row-inactive' : ''}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div className="ad-avatar" style={!u.isActive ? { filter: 'grayscale(1)' } : {}}>{initials(u)}</div>
+                    <div className="mu-name-cell">
+                      <div className={`ad-avatar ${!u.isActive ? 'mu-avatar--inactive' : ''}`}>
+                        {u.firstName[0]}{u.lastName[0]}
+                      </div>
                       <div>
-                        <p style={{ fontWeight: 600, fontSize: 14 }}>{u.firstName} {u.lastName}</p>
-                        <p style={{ fontSize: 12, color: 'var(--ad-on-muted)' }}>ID: {u.id}</p>
+                        <p className="mu-full-name">{u.firstName} {u.lastName}</p>
+                        <p className="mu-role-tag">{u.role}</p>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <span className="ad-badge ad-badge--muted">{u.role.toUpperCase()}</span>
+                    <span className={`mu-email ${!u.isActive ? 'mu-email--struck' : ''}`}>{u.email}</span>
+                  </td>
+                  <td><span className="mu-cell-text">{u.phoneNumber || '—'}</span></td>
+                  <td>
+                    <span className="ad-badge ad-badge--muted">{u.role}</span>
                   </td>
                   <td>
-                    <p style={{ fontSize: 13, textDecoration: !u.isActive ? 'line-through' : 'none', color: 'var(--ad-on-muted)' }}>{u.email}</p>
-                    <p style={{ fontSize: 12, color: 'var(--ad-on-muted)' }}>{u.phone}</p>
-                  </td>
-                  <td><FirstLoginCell status={u.firstLogin} /></td>
-                  <td>
-                    <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: u.isActive ? 'var(--ad-primary)' : 'var(--ad-secondary)', textTransform: 'uppercase' }}>
-                      {u.isActive ? 'Active' : 'Suspended'}
-                    </span>
+                    <div className="mu-toggle-row">
+                      <label className={`mu-toggle ${togglingId === u.id ? 'mu-toggle--busy' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={u.isActive}
+                          disabled={togglingId === u.id}
+                          onChange={() => toggleStatus(u)}
+                        />
+                        <span className="mu-toggle-track">
+                          <span className="mu-toggle-thumb" />
+                        </span>
+                      </label>
+                      <span className={`mu-status-label ${u.isActive ? 'mu-status-label--active' : 'mu-status-label--inactive'}`}>
+                        {togglingId === u.id ? '…' : u.isActive ? 'Active' : 'Suspended'}
+                      </span>
+                    </div>
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <button
-                      className={`ad-btn ${u.isActive ? 'ad-btn--ghost' : 'ad-btn--primary'}`}
-                      style={{ padding: '6px 14px', fontSize: 10 }}
-                      onClick={() => toggleStatus(u.id)}
-                    >
-                      {u.isActive ? 'Suspend' : 'Activate'}
-                    </button>
+                    <button className="mu-more-btn"><MoreHorizontal size={18} /></button>
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--ad-on-muted)', fontStyle: 'italic' }}>
-                    No users found.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
 
-        {/* Footer note */}
-        <div style={{ padding: '16px 20px', background: 'var(--ad-surface-low)', borderTop: '1px solid var(--ad-outline-var)', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 18, color: 'var(--ad-outline)', flexShrink: 0 }}>info</span>
-          <p style={{ fontSize: 12, color: 'var(--ad-on-muted)', lineHeight: 1.6 }}>
-            <strong>First Login</strong> shows whether a seller has changed their admin-issued temporary password.
-            Expired accounts must be resent an activation link. Pending accounts have a 24-hour window before credentials expire.
-          </p>
+        <div className="mu-table-footer">
+          <p className="mu-table-count">Showing {users.length} of {totalCount} users</p>
+          <div className="mu-pagination">
+            <button className="mu-page-btn" onClick={() => goToPage(page - 1)} disabled={page === 1}>
+              <ChevronLeft size={14} />
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => (
+              <button
+                key={i + 1}
+                className={`mu-page-btn ${page === i + 1 ? 'mu-page-btn--active' : ''}`}
+                onClick={() => goToPage(i + 1)}
+              >
+                {i + 1}
+              </button>
+            ))}
+            <button className="mu-page-btn" onClick={() => goToPage(page + 1)} disabled={page === totalPages}>
+              <ChevronRight size={14} />
+            </button>
+          </div>
         </div>
       </div>
+
+      <div className="mu-insight-cards">
+        <div className="mu-insight-card mu-insight-card--accent">
+          <ShieldCheck size={24} className="mu-insight-icon" />
+          <h3>Access Control</h3>
+          <p>4 users have administrative privileges. Review quarterly security clearance to maintain registry integrity.</p>
+          <a href="#" className="mu-insight-link">
+            Audit Permissions <ChevronRight size={12} />
+          </a>
+        </div>
+        <div className="mu-insight-card">
+          <History size={24} className="mu-insight-icon" />
+          <h3>Recent Activity</h3>
+          <p>Marcus Chen updated 12 product descriptions in the &quot;Noir Essence&quot; collection 2 hours ago.</p>
+          <a href="#" className="mu-insight-link">
+            View Audit Log <ChevronRight size={12} />
+          </a>
+        </div>
+        <div className="mu-insight-card mu-insight-card--primary">
+          <ShieldCheck size={24} className="mu-insight-icon" />
+          <h3>Global Settings</h3>
+          <p>Configure two-factor authentication and session timeouts for the entire administrative team.</p>
+          <button className="ad-btn ad-btn--primary" style={{ marginTop: 4 }}>Manage Security</button>
+        </div>
+      </div>
+
+      {dialog && (
+        <div className="mu-dialog-overlay" onClick={() => setDialog(null)}>
+          <div className="mu-dialog" onClick={e => e.stopPropagation()}>
+            <div className="mu-dialog-icon">
+              <AlertTriangle size={28} />
+            </div>
+            <h3 className="mu-dialog-title">Action Failed</h3>
+            <p className="mu-dialog-msg">{dialog.msg}</p>
+            <button className="ad-btn ad-btn--primary mu-dialog-btn" onClick={() => setDialog(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
