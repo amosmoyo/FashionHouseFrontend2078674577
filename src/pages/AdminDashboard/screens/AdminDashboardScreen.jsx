@@ -1,37 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { authApi } from '../../../services/api';
 import '../AdminDashboard.css';
 import './screens.css';
 
-const STATS = [
-  { label: 'Total Sellers',         value: '24',      delta: '+3 this month',        up: true  },
-  { label: 'Total Products',        value: '847',     delta: 'Stable inventory',     up: null  },
-  { label: 'Total Orders',          value: '1,284',   delta: '+142 since yesterday', up: true  },
-  { label: 'Registered Customers',  value: '3,847',   delta: '+128 this month',      up: true  },
-  { label: 'Active Stores',         value: '18',      delta: 'of 24 total sellers',  up: null  },
-  { label: 'Gross Revenue',         value: 'KES 1.42M', delta: 'Record high',        up: true, accent: true },
-];
+function fmtRevenue(n) {
+  if (!n && n !== 0) return '—';
+  if (n >= 1_000_000) return `KES ${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `KES ${(n / 1_000).toFixed(1)}K`;
+  return `KES ${n.toLocaleString()}`;
+}
 
-const ACTIVITY = [
-  { icon: 'person_add',   color: 'olive',  title: 'New Seller Registration',  time: '2m ago',  body: '"Savanna Silk Atelier" completed onboarding.' },
-  { icon: 'warning',      color: 'amber',  title: 'Password Reset Request',   time: '14m ago', body: 'Seller "jane_ops" requested a reset link from Nairobi.' },
-  { icon: 'report',       color: 'red',    title: 'Temp Password Expired',    time: '1h ago',  body: '"Urban Street Wear" credentials expired. Access locked.' },
-  { icon: 'check_circle', color: 'teal',   title: 'System Update',            time: '3h ago',  body: 'Payment gateway API v4.2 patched and deployed.' },
-];
+const EVENT_STYLE = {
+  Login:         { icon: 'login',        color: 'teal'  },
+  Registration:  { icon: 'person_add',   color: 'olive' },
+  PasswordReset: { icon: 'lock_reset',   color: 'amber' },
+  Suspicious:    { icon: 'warning',      color: 'amber' },
+  Locked:        { icon: 'report',       color: 'red'   },
+};
 
-const PULSE = [
-  { label: 'Order Completion',  value: '98.2%', pct: 98  },
-  { label: 'Support Time',      value: '1.2h',  pct: 15, note: 'Goal: < 2.0h' },
-  { label: 'Active Sessions',   value: '4.2K',  pct: 72  },
-];
 
-const CHART_MONTHS = [
-  { m: 'JAN', cust: 45, sell: 25 },
-  { m: 'FEB', cust: 55, sell: 30 },
-  { m: 'MAR', cust: 75, sell: 40 },
-  { m: 'APR', cust: 60, sell: 35 },
-  { m: 'MAY', cust: 85, sell: 50 },
-  { m: 'JUN', cust: 95, sell: 65 },
-];
 
 const iconBg = {
   olive: { bg: '#f5e395', color: '#685c1c' },
@@ -40,8 +27,57 @@ const iconBg = {
   teal:  { bg: '#d6e3ff', color: '#3d5c8e' },
 };
 
-export default function AdminDashboardScreen({ onNavigate }) {
+export default function AdminDashboardScreen({ token, onNavigate }) {
   const [chartPeriod, setChartPeriod] = useState('monthly');
+  const [metrics, setMetrics] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [chartData, setChartData] = useState([]);
+  const [chartLoading, setChartLoading] = useState(true);
+  const [onlineCount, setOnlineCount] = useState(null);
+
+  useEffect(() => {
+    if (!token) return;
+    authApi.getDashboard({ token })
+      .then(r => {
+        if (r.success) {
+          setMetrics(r);
+          setActivity(r.recentActivity || []);
+        }
+      })
+      .finally(() => setLoading(false));
+    authApi.getOnlineCount({ token })
+      .then(r => { if (r.success) setOnlineCount(r); });
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    setChartLoading(true);
+    Promise.all([
+      authApi.getActiveSellerStats({ period: chartPeriod, token }),
+      authApi.getActiveCustomerStats({ period: chartPeriod, token }),
+    ]).then(([sellRes, custRes]) => {
+      const sellData = sellRes.data || [];
+      const custData = custRes.data || [];
+      const maxCount = Math.max(1, ...sellData.map(d => d.count), ...custData.map(d => d.count));
+      setChartData(sellData.map((s, i) => ({
+        m: s.label.toUpperCase().slice(0, 3),
+        sell: Math.round((s.count / maxCount) * 100),
+        cust: Math.round(((custData[i]?.count || 0) / maxCount) * 100),
+        sellCount: s.count,
+        custCount: custData[i]?.count || 0,
+      })));
+    }).finally(() => setChartLoading(false));
+  }, [token, chartPeriod]);
+
+  const stats = [
+    { label: 'Total Sellers',        value: loading ? '…' : (metrics?.totalSellers       ?? '—'), delta: null, accent: false },
+    { label: 'Total Products',       value: loading ? '…' : (metrics?.totalProducts      ?? '—'), delta: null, accent: false },
+    { label: 'Total Orders',         value: loading ? '…' : (metrics?.totalOrders        ?? '—'), delta: null, accent: false },
+    { label: 'Registered Customers', value: loading ? '…' : (metrics?.registeredCustomers ?? '—'), delta: null, accent: false },
+    { label: 'Active Stores',        value: loading ? '…' : (metrics?.storesSetUp        ?? '—'), delta: metrics ? `of ${metrics.totalSellers} total sellers` : null, accent: false },
+    { label: 'Gross Revenue',        value: loading ? '…' : fmtRevenue(metrics?.grossRevenue), delta: null, accent: true },
+  ];
 
   return (
     <div>
@@ -58,20 +94,22 @@ export default function AdminDashboardScreen({ onNavigate }) {
           </button>
           <button className="ad-btn ad-btn--primary" onClick={() => onNavigate('create-user')}>
             <span className="material-symbols-outlined">add</span>
-            Add Seller
+            Create User
           </button>
         </div>
       </div>
 
       {/* Stats grid */}
       <div className="ads-stats-grid">
-        {STATS.map(s => (
+        {stats.map(s => (
           <div key={s.label} className={`ad-stat-card ${s.accent ? 'ads-stat--accent' : ''}`}>
             <p className="ad-stat-label">{s.label}</p>
             <p className="ad-stat-value" style={s.accent ? { color: '#fff' } : {}}>{s.value}</p>
-            <p className="ad-stat-delta" style={s.accent ? { color: 'rgba(255,255,255,0.8)' } : s.up === null ? { color: 'var(--ad-on-muted)', fontWeight: 400 } : {}}>
-              {s.up !== null && <span>{s.up ? '↑' : '↓'} </span>}{s.delta}
-            </p>
+            {s.delta && (
+              <p className="ad-stat-delta" style={s.accent ? { color: 'rgba(255,255,255,0.8)' } : { color: 'var(--ad-on-muted)', fontWeight: 400 }}>
+                {s.delta}
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -88,15 +126,18 @@ export default function AdminDashboardScreen({ onNavigate }) {
             </div>
           </div>
           <div className="ads-chart-bars">
-            {CHART_MONTHS.map(d => (
-              <div key={d.m} className="ads-bar-col">
-                <div className="ads-bar-stack">
-                  <div className="ads-bar-seg ads-bar-seg--cust" style={{ height: `${d.cust}%` }} />
-                  <div className="ads-bar-seg ads-bar-seg--sell" style={{ height: `${d.sell}%` }} />
+            {chartLoading
+              ? <div style={{ width: '100%', textAlign: 'center', color: 'var(--ad-on-muted)', fontSize: 13 }}>Loading…</div>
+              : chartData.map(d => (
+                <div key={d.m} className="ads-bar-col" title={`Sellers: ${d.sellCount} | Customers: ${d.custCount}`}>
+                  <div className="ads-bar-stack">
+                    <div className="ads-bar-seg ads-bar-seg--cust" style={{ height: `${Math.max(d.cust, d.cust > 0 ? 4 : 0)}%` }} />
+                    <div className="ads-bar-seg ads-bar-seg--sell" style={{ height: `${Math.max(d.sell, d.sell > 0 ? 4 : 0)}%` }} />
+                  </div>
+                  <span className="ads-bar-label">{d.m}</span>
                 </div>
-                <span className="ads-bar-label">{d.m}</span>
-              </div>
-            ))}
+              ))
+            }
           </div>
           <div className="ads-legend">
             <span className="ads-legend-dot ads-legend-dot--sell" /> <span>Sellers</span>
@@ -111,7 +152,16 @@ export default function AdminDashboardScreen({ onNavigate }) {
             Marketplace Pulse
           </p>
           <div className="ads-pulse-list">
-            {PULSE.map(p => (
+            {[
+              { label: 'Order Completion', value: '98.2%', pct: 98, note: null },
+              { label: 'Support Time',     value: '1.2h',  pct: 15, note: 'Goal: < 2.0h' },
+              {
+                label: 'Active Sessions',
+                value: onlineCount ? `${onlineCount.sellers + onlineCount.customers}` : '…',
+                pct: onlineCount ? Math.min(100, Math.round(((onlineCount.sellers + onlineCount.customers) / Math.max(1, metrics?.totalSellers || 10)) * 100)) : 0,
+                note: onlineCount ? `${onlineCount.sellers} seller${onlineCount.sellers !== 1 ? 's' : ''}, ${onlineCount.customers} customer${onlineCount.customers !== 1 ? 's' : ''} online` : null,
+              },
+            ].map(p => (
               <div key={p.label} className="ads-pulse-item">
                 <div className="ads-pulse-row">
                   <span style={{ fontWeight: 600, fontSize: 14 }}>{p.label}</span>
@@ -135,18 +185,24 @@ export default function AdminDashboardScreen({ onNavigate }) {
         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--ad-outline-var)' }}>
           <p className="ad-stat-label" style={{ margin: 0 }}>Recent Activity</p>
         </div>
-        {ACTIVITY.map((a, i) => {
-          const { bg, color } = iconBg[a.color];
+        {!loading && activity.length === 0 && (
+          <div style={{ padding: '32px 24px', textAlign: 'center', color: 'var(--ad-on-muted)', fontStyle: 'italic', fontSize: 13 }}>
+            No recent activity.
+          </div>
+        )}
+        {activity.map((a, i) => {
+          const style = EVENT_STYLE[a.eventType] || { icon: 'info', color: 'teal' };
+          const { bg, color } = iconBg[style.color];
           return (
-            <div key={i} className="ads-feed-item" style={{ borderBottom: i < ACTIVITY.length - 1 ? '1px solid #f0efea' : 'none' }}>
+            <div key={i} className="ads-feed-item" style={{ borderBottom: i < activity.length - 1 ? '1px solid #f0efea' : 'none' }}>
               <div className="ads-feed-icon" style={{ background: bg }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 20, color }}>{a.icon}</span>
+                <span className="material-symbols-outlined" style={{ fontSize: 20, color }}>{style.icon}</span>
               </div>
               <div className="ads-feed-body">
                 <p style={{ fontWeight: 600, fontSize: 14, marginBottom: 2 }}>{a.title}</p>
-                <p style={{ fontSize: 12, color: 'var(--ad-on-muted)', lineHeight: 1.5 }}>{a.body}</p>
+                <p style={{ fontSize: 12, color: 'var(--ad-on-muted)', lineHeight: 1.5 }}>{a.description}</p>
               </div>
-              <span className="ads-feed-time">{a.time}</span>
+              <span className="ads-feed-time">{a.timeAgo}</span>
             </div>
           );
         })}

@@ -398,6 +398,120 @@ export const authApi = {
     }
     return { success: true, message: data.message };
   },
+
+  async getPasswordResetRequests({ page = 1, pageSize = 10, status, token }) {
+    const params = new URLSearchParams({ page, pageSize });
+    if (status !== undefined && status !== null) params.set('status', status);
+    const response = await apiFetch(
+      `${BASE_URL}/admin/password-reset-requests?${params}`,
+      { headers: { 'Authorization': `Bearer ${token}` } }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, ...data.data };
+  },
+
+  async approvePasswordResetRequest({ id, token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/password-reset-requests/${id}/approve`, {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, message: data.message || 'Failed to approve request.' };
+    return { success: true, message: data.message };
+  },
+
+  async denyPasswordResetRequest({ id, token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/password-reset-requests/${id}/deny`, {
+      method: 'PUT',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, message: data.message || 'Failed to deny request.' };
+    return { success: true, message: data.message };
+  },
+
+  async getPasswordResetStats({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/password-reset-requests/stats`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, ...data.data };
+  },
+
+  async getActiveSellerStats({ period = 'monthly', token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/stats/active-sellers?period=${period}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getActiveCustomerStats({ period = 'monthly', token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/stats/active-customers?period=${period}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getDashboard({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/dashboard`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, ...data.data };
+  },
+
+  async getAllLogs({ page = 1, pageSize = 50, token }) {
+    const params = new URLSearchParams({ page, pageSize });
+    const response = await apiFetch(`${BASE_URL}/admin/logs/all?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [], total: 0 };
+    return { success: true, data: data.data.data, total: data.data.total, page: data.data.page, pageSize: data.data.pageSize };
+  },
+
+  async getSecurityLogs({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/logs/security`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getCustomerSessions({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/logs/customer-sessions`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getSellerSessions({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/logs/seller-sessions`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getOnlineCount({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/logs/online-count`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, sellers: 0, customers: 0 };
+    return { success: true, sellers: data.data.sellers, customers: data.data.customers };
+  },
 };
 
 // Simulated API calls

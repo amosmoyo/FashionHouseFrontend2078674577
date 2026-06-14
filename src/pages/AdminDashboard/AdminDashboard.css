@@ -643,6 +643,7 @@
 }
 .ad-pagination-btn:hover:not(:disabled) { background: var(--ad-surface-low); }
 .ad-pagination-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ad-pagination-btn--active { background: var(--ad-primary); color: #fff; border-color: var(--ad-primary); }
 .ad-pagination-btn .material-symbols-outlined { font-size: 18px; }
 
 /* ══════════════════════════════
