@@ -2,6 +2,11 @@ import { products } from './mockData';
 
 export const BASE_URL = 'http://localhost:32622/FashionHouseBackend/api';
 
+function emailFromToken(token) {
+  try { return JSON.parse(atob(token.split('.')[1])).email || 'unknown'; }
+  catch { return 'unknown'; }
+}
+
 /* ── 401 interception ── */
 let _onUnauthorized = null;
 export function setUnauthorizedHandler(fn) { _onUnauthorized = fn; }
@@ -511,6 +516,252 @@ export const authApi = {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.status !== '000') return { success: false, sellers: 0, customers: 0 };
     return { success: true, sellers: data.data.sellers, customers: data.data.customers };
+  },
+
+  /* ── Seller Store Setup ── */
+  async getSellerStoreThemes({ token, category } = {}) {
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    const response = await apiFetch(`${BASE_URL}/seller/store/themes?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getStoreConfig({ token }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/config`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, ...data.data };
+  },
+
+  async updateStoreTheme({ token, themeSlug }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/theme`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ themeSlug }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to save theme.' };
+    return { success: true };
+  },
+
+  async updateStoreBranding({ token, logoUrl, faviconUrl, primaryColor, secondaryColor, fontPair }) {
+    const body = { primaryColor, secondaryColor, fontPair };
+    if (logoUrl) body.logoUrl = logoUrl;
+    if (faviconUrl) body.faviconUrl = faviconUrl;
+    const response = await apiFetch(`${BASE_URL}/seller/store/branding`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to save branding.' };
+    return { success: true };
+  },
+
+  async getHeroSlides({ token }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/hero-slides`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async addHeroSlide({ token, title, subtitle, imageUrl, buttonText, buttonLink, sortOrder }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/hero-slides`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ title, subtitle, imageUrl: imageUrl || '', buttonText, buttonLink, sortOrder }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to add slide.' };
+    return { success: true, slide: data.data };
+  },
+
+  async updateHeroSlide({ token, id, title, subtitle, imageUrl, buttonText, buttonLink, sortOrder, focalPointX, focalPointY }) {
+    const body = {};
+    if (title !== undefined)       body.title = title;
+    if (subtitle !== undefined)    body.subtitle = subtitle;
+    if (imageUrl !== undefined)    body.imageUrl = imageUrl;
+    if (buttonText !== undefined)  body.buttonText = buttonText;
+    if (buttonLink !== undefined)  body.buttonLink = buttonLink;
+    if (sortOrder !== undefined)   body.sortOrder = sortOrder;
+    if (focalPointX !== undefined) body.focalPointX = focalPointX;
+    if (focalPointY !== undefined) body.focalPointY = focalPointY;
+    const response = await apiFetch(`${BASE_URL}/seller/store/hero-slides/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to update slide.' };
+    return { success: true, slide: data.data };
+  },
+
+  async uploadHeroSlideImage({ token, file }) {
+    const formData = new FormData();
+    formData.append('image', file);
+    let response;
+    if (import.meta.env.DEV) {
+      const seller = encodeURIComponent(emailFromToken(token));
+      response = await fetch(`/dev-upload?seller=${seller}`, { method: 'POST', body: formData });
+    } else {
+      response = await apiFetch(`${BASE_URL}/seller/store/upload`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: formData,
+      });
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Image upload failed.' };
+    return { success: true, url: data.data?.url || data.data };
+  },
+
+  async deleteHeroSlide({ token, id }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/hero-slides/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    if (response.status === 204) return { success: true };
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to delete slide.' };
+    return { success: true };
+  },
+
+  async updateStoreInfo({ token, storeName, about, shippingPolicy, faqJson, contactEmail, contactPhone, contactAddress, mapEmbedUrl, instagram, facebook, twitter, youtube, tiktok, whatsApp, sizeGuide, badges }) {
+    const body = {};
+    if (storeName !== undefined)     body.storeName = storeName;
+    if (about !== undefined)         body.about = about;
+    if (shippingPolicy !== undefined) body.shippingPolicy = shippingPolicy;
+    if (faqJson !== undefined)       body.faqJson = faqJson;
+    if (sizeGuide !== undefined)     body.sizeGuide = sizeGuide;
+    if (contactEmail !== undefined)  body.contactEmail = contactEmail;
+    if (contactPhone !== undefined)  body.contactPhone = contactPhone;
+    if (contactAddress !== undefined) body.contactAddress = contactAddress;
+    if (mapEmbedUrl !== undefined)   body.mapEmbedUrl = mapEmbedUrl;
+    if (instagram !== undefined)     body.instagram = instagram;
+    if (facebook !== undefined)      body.facebook = facebook;
+    if (twitter !== undefined)       body.twitter = twitter;
+    if (tiktok !== undefined)        body.tikTok = tiktok;
+    if (youtube !== undefined)       body.youTube = youtube;
+    if (whatsApp !== undefined)      body.whatsApp = whatsApp;
+    if (badges !== undefined)        body.badges = badges;
+    const response = await apiFetch(`${BASE_URL}/seller/store/info`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to save store info.' };
+    return { success: true };
+  },
+
+  async publishStore({ token }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/publish`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to publish store.' };
+    return { success: true };
+  },
+
+  async previewStore({ token }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/preview-mode`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to save preview.' };
+    return { success: true };
+  },
+
+  async toggleStoreStatus({ token }) {
+    const response = await apiFetch(`${BASE_URL}/seller/store/status/toggle`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to toggle status.' };
+    return { success: true, ...data.data };
+  },
+
+  /* ── Admin Theme Catalog ── */
+  async getThemes({ token }) {
+    const response = await apiFetch(`${BASE_URL}/admin/themes`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, data: [] };
+    return { success: true, data: data.data };
+  },
+
+  async getTheme({ token, id }) {
+    const response = await apiFetch(`${BASE_URL}/admin/themes/${id}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false };
+    return { success: true, theme: data.data };
+  },
+
+  async createTheme({ token, type, category, description, previewImageUrl, isActive }) {
+    const body = { type, category };
+    if (description)     body.description     = description;
+    if (previewImageUrl) body.previewImageUrl = previewImageUrl;
+    if (isActive !== undefined) body.isActive = isActive;
+    const response = await apiFetch(`${BASE_URL}/admin/themes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to create theme.' };
+    return { success: true, theme: data.data };
+  },
+
+  async updateTheme({ token, id, type, category, description, previewImageUrl, sortOrder }) {
+    const body = {};
+    if (type !== undefined)             body.type = type;
+    if (category !== undefined)         body.category = category;
+    if (description !== undefined)      body.description = description;
+    if (previewImageUrl !== undefined)  body.previewImageUrl = previewImageUrl;
+    if (sortOrder !== undefined)        body.sortOrder = sortOrder;
+    const response = await apiFetch(`${BASE_URL}/admin/themes/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to update theme.' };
+    return { success: true, theme: data.data };
+  },
+
+  async toggleTheme({ token, id }) {
+    const response = await apiFetch(`${BASE_URL}/admin/themes/${id}/toggle`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to toggle theme.' };
+    return { success: true, isActive: data.data?.isActive };
+  },
+
+  async deleteTheme({ token, id }) {
+    const response = await apiFetch(`${BASE_URL}/admin/themes/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    if (response.status === 204) return { success: true };
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.status !== '000') return { success: false, error: data.message || 'Failed to delete theme.' };
+    return { success: true };
   },
 };
 

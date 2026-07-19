@@ -231,7 +231,7 @@ const ManageUsersView = () => {
       const result = await authApi.getUsers({ page: p, pageSize, token });
       
       if (result.success) {
-        setUsers(result.data);
+        setUsers(result.data);cd 
         setTotalCount(result.totalCount);
         setTotalPages(result.totalPages || 1);
       } else {
@@ -1181,8 +1181,11 @@ const AddProductForm = ({ token, sizes, setSizes, sizeQty, setSizeQty, colors, s
             <input className="sd-input" type="number" placeholder="0" value={form.price} onChange={set('price')} />
           </div>
           <div className="sd-field">
-            <label className="sd-label">Discount price <span className="sd-optional">(optional)</span></label>
+            <label className="sd-label">Discount amount <span className="sd-optional">(KES off)</span></label>
             <input className="sd-input" type="number" placeholder="0" value={form.discountPrice} onChange={set('discountPrice')} />
+            {form.discountPrice && form.price && Number(form.discountPrice) > 0 && (
+              <p className="sd-field-hint">Sale price: KES {(parseFloat(form.price) - parseFloat(form.discountPrice)).toLocaleString()}</p>
+            )}
           </div>
         </div>
 
@@ -1190,22 +1193,22 @@ const AddProductForm = ({ token, sizes, setSizes, sizeQty, setSizeQty, colors, s
           <label className="sd-label">Image URLs <span className="sd-required">*</span></label>
           <div className="sd-img-slots">
             {imageUrls.map((url, i) => (
-              <div key={i} className="sd-img-slot" style={url ? {border:'1.5px solid #0f6e56', padding:0, overflow:'hidden'} : {}}>
-                {i === 0 && !url && <span className="sd-img-main-label">Main</span>}
-                {url
-                  ? <img src={url} alt="" style={{width:'100%', height:'100%', objectFit:'cover'}} onError={e => e.target.style.display='none'} />
-                  : <span className="material-symbols-outlined sd-img-icon">add_photo_alternate</span>}
+              <div key={i} className="sd-img-slot-wrap">
+                <div className="sd-img-slot" style={url ? {border:'1.5px solid #0f6e56', padding:0, overflow:'hidden'} : {}}>
+                  {i === 0 && !url && <span className="sd-img-main-label">Main</span>}
+                  {url
+                    ? <img src={url} alt="" style={{width:'100%', height:'100%', objectFit:'cover'}} onError={e => { e.target.style.display='none'; }} />
+                    : <span className="material-symbols-outlined sd-img-icon">add_photo_alternate</span>}
+                </div>
                 <input
-                  style={{position:'absolute', inset:0, opacity:0, cursor:'pointer', width:'100%'}}
-                  placeholder="URL"
-                  title="Paste image URL"
+                  className="sd-img-url-input"
+                  placeholder={i === 0 ? 'Main image URL' : 'Image URL'}
                   value={url}
                   onChange={e => setImageUrls(prev => prev.map((u, j) => j === i ? e.target.value : u))}
                 />
               </div>
             ))}
           </div>
-          <p style={{fontSize:'11px', color:'#6b6b6b', marginTop:'4px'}}>Click a slot and paste an image URL</p>
         </div>
 
         <div className="sd-field">
@@ -1324,8 +1327,10 @@ const SdProductsScreen = () => {
   };
 
   const addColor = () => {
-    if (colorInput.trim() && !colors.includes(colorInput.trim())) {
-      setColors(prev => [...prev, colorInput.trim()]);
+    const raw = colorInput.trim();
+    const normalized = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+    if (normalized && !colors.map(c => c.toLowerCase()).includes(normalized.toLowerCase())) {
+      setColors(prev => [...prev, normalized]);
       setColorInput('');
     }
   };
@@ -2813,14 +2818,766 @@ const SdProfileScreen = ({ onProfileLoaded }) => {
   );
 };
 
+/* ── Store Setup — shared constants ── */
+const STORE_THEMES = [
+  { key: 'elegant-fashion', name: 'Elegant — Fashion',     category: 'Fashion',     desc: 'Minimal, whitespace-heavy. Boutique feel.' },
+  { key: 'minimal-fashion', name: 'Minimal — Fashion',     category: 'Fashion',     desc: 'Clean lines, bold typography. Modern look.' },
+  { key: 'bold-fashion',    name: 'Bold — Fashion',        category: 'Fashion',     desc: 'High contrast. Strong visual identity.'    },
+];
+const FONT_PAIR_OPTIONS = [
+  { key: 'classic', label: 'Classic — Playfair Display + Inter', heading: 'Playfair Display', body: 'Inter'         },
+  { key: 'modern',  label: 'Modern — Poppins',                   heading: 'Poppins',          body: 'Poppins'       },
+  { key: 'bold',    label: 'Bold — Oswald + Source Sans 3',      heading: 'Oswald',           body: 'Source Sans 3' },
+];
+
+const DEFAULT_BADGES = [
+  { type: 'shipping', enabled: false, subtitle: 'On orders over KES 3,000' },
+  { type: 'support',  enabled: false, subtitle: 'Chat us on WhatsApp' },
+  { type: 'returns',  enabled: false, subtitle: '30-day return policy' },
+  { type: 'discount', enabled: false, subtitle: 'Subscribe for exclusive deals' },
+];
+const BADGE_META = {
+  shipping: { label: 'Free Shipping',  icon: 'local_shipping' },
+  support:  { label: 'Support 24/7',   icon: 'headset_mic' },
+  returns:  { label: 'Money Return',   icon: 'replay' },
+  discount: { label: 'Order Discount', icon: 'sell' },
+};
+
+/* ── Store Setup Wizard ── */
+const SdStoreSetupScreen = ({ onComplete }) => {
+  const { token } = useAuth();
+  const logoRef = useRef(null);
+  const [step, setStep] = useState(1);
+  const [apiThemes, setApiThemes] = useState([]);
+  const [themesLoading, setThemesLoading] = useState(true);
+  const [publishError, setPublishError] = useState(null);
+  const [publishing, setPublishing] = useState(null);
+  const [publishedStatus, setPublishedStatus] = useState(null);
+  const [theme, setTheme] = useState('');
+  const [branding, setBranding] = useState({ primaryColor: '#D4AF37', secondaryColor: '#1A1A1A', fontPair: 'classic', logoFile: null, logoPreview: null });
+  const [heroSlides, setHeroSlides] = useState([{ title: '', subtitle: '', buttonText: 'Shop now', buttonLink: '/shop', imageFile: null, imagePreview: null }]);
+  const [info, setInfo] = useState({ storeName: '', description: '', contactEmail: '', contactPhone: '', contactAddress: '', mapEmbedUrl: '', shippingPolicy: '', instagram: '', facebook: '', twitter: '', youtube: '', tiktok: '', whatsApp: '', sizeGuide: '' });
+  const [badges, setBadges] = useState(DEFAULT_BADGES.map(b => ({ ...b })));
+  const [faqs, setFaqs] = useState([]);
+  const [faqOpen, setFaqOpen] = useState([]);
+
+  const STEP_LABELS = ['Theme', 'Branding', 'Hero', 'Store info', 'Preview'];
+  const TOTAL = STEP_LABELS.length;
+
+  useEffect(() => {
+    if (!token) { setThemesLoading(false); return; }
+    authApi.getSellerStoreThemes({ token })
+      .then(res => {
+        if (res.success && res.data && res.data.length > 0) {
+          setApiThemes(res.data);
+          setTheme(res.data[0].slug);
+        }
+      })
+      .finally(() => setThemesLoading(false));
+  }, [token]);
+
+  const pct = Math.round((step / TOTAL) * 100);
+  const next = () => setStep(s => Math.min(s + 1, TOTAL));
+  const back = () => setStep(s => Math.max(s - 1, 1));
+
+  const addSlide = () => { if (heroSlides.length < 5) setHeroSlides(s => [...s, { title: '', subtitle: '', buttonText: 'Shop now', buttonLink: '/shop', imageFile: null, imagePreview: null }]); };
+  const removeSlide = (idx) => setHeroSlides(s => s.filter((_, i) => i !== idx));
+  const updateSlide = (idx, field, val) => setHeroSlides(s => s.map((sl, i) => i === idx ? { ...sl, [field]: val } : sl));
+  const addFaq = () => { setFaqs(f => [...f, { question: '', answer: '' }]); setFaqOpen(f => [...f, true]); };
+  const removeFaq = (idx) => { setFaqs(f => f.filter((_, i) => i !== idx)); setFaqOpen(f => f.filter((_, i) => i !== idx)); };
+  const updateFaq = (idx, field, val) => setFaqs(f => f.map((q, i) => i === idx ? { ...q, [field]: val } : q));
+  const toggleFaq = (idx) => setFaqOpen(f => f.map((v, i) => i === idx ? !v : v));
+
+  const handlePublish = async (status) => {
+    setPublishing(status); setPublishError(null);
+    try {
+      const themeRes = await authApi.updateStoreTheme({ token, themeSlug: theme });
+      if (!themeRes.success) throw new Error(themeRes.error || 'Failed to save theme.');
+      const brandRes = await authApi.updateStoreBranding({ token, primaryColor: branding.primaryColor, secondaryColor: branding.secondaryColor, fontPair: branding.fontPair });
+      if (!brandRes.success) throw new Error(brandRes.error || 'Failed to save branding.');
+      for (let i = 0; i < heroSlides.length; i++) {
+        const s = heroSlides[i];
+        if (!s.title) continue;
+        const slideRes = await authApi.addHeroSlide({ token, title: s.title, subtitle: s.subtitle, imageUrl: '', buttonText: s.buttonText, buttonLink: s.buttonLink, sortOrder: i + 1 });
+        if (!slideRes.success) throw new Error(slideRes.error || 'Failed to save hero slide.');
+      }
+      const infoRes = await authApi.updateStoreInfo({ token, storeName: info.storeName, about: info.description, contactEmail: info.contactEmail, contactPhone: info.contactPhone, contactAddress: info.contactAddress, mapEmbedUrl: info.mapEmbedUrl, shippingPolicy: info.shippingPolicy, faqJson: JSON.stringify(faqs), instagram: info.instagram, facebook: info.facebook, twitter: info.twitter, youtube: info.youtube, tiktok: info.tiktok, whatsApp: info.whatsApp, sizeGuide: info.sizeGuide, badges });
+      if (!infoRes.success) throw new Error(infoRes.error || 'Failed to save store info.');
+      const finalRes = status === 'Active' ? await authApi.publishStore({ token }) : await authApi.previewStore({ token });
+      if (!finalRes.success) throw new Error(finalRes.error || 'Failed to finalise store.');
+      setPublishing(null); setPublishedStatus(status);
+      setTimeout(() => onComplete && onComplete(status), 1800);
+    } catch (err) { setPublishing(null); setPublishError(err.message); }
+  };
+
+  const displayThemes = apiThemes.length > 0 ? apiThemes : STORE_THEMES;
+
+  return (
+    <div className="ss-wizard">
+      {/* Stepper */}
+      <div className="ss-stepper-wrap">
+        <div className="ss-stepper">
+          {STEP_LABELS.flatMap((label, i) => {
+            const n = i + 1; const done = step > n; const active = step === n;
+            const items = [
+              <div key={`s${n}`} className="ss-step">
+                <div className={`ss-step-circle ${done ? 'ss-step-circle--done' : active ? 'ss-step-circle--active' : ''}`}>
+                  {done ? <span className="material-symbols-outlined" style={{ fontSize: 14 }}>check</span> : n}
+                </div>
+                <span className={`ss-step-label ${done ? 'ss-step-label--done' : active ? 'ss-step-label--active' : ''}`}>{label}</span>
+              </div>
+            ];
+            if (i < STEP_LABELS.length - 1) items.push(<div key={`l${n}`} className={`ss-step-line ${done ? 'ss-step-line--done' : ''}`} />);
+            return items;
+          })}
+        </div>
+        <div className="ss-progress-wrap">
+          <div className="ss-progress-bar"><div className="ss-progress-fill" style={{ width: `${pct}%` }} /></div>
+          <span className="ss-progress-pct">{pct}%</span>
+        </div>
+      </div>
+
+      {/* Step 1 — Theme */}
+      {step === 1 && (
+        <div className="ss-body">
+          <div className="ss-step-content">
+            <h2 className="ss-step-title">Choose a theme</h2>
+            <p className="ss-step-sub">Pick a template that best fits your store. You can change it later.</p>
+            {themesLoading ? (
+              <div className="ss-theme-grid">
+                {[0, 1, 2].map(i => <div key={i} className="ss-theme-card ss-theme-card--skeleton" style={{ height: 220 }} />)}
+              </div>
+            ) : (
+              <div className="ss-theme-grid">
+                {displayThemes.map(t => {
+                  const tKey = t.slug || t.key;
+                  const sel = theme === tKey;
+                  return (
+                    <button key={tKey} className={`ss-theme-card ${sel ? 'ss-theme-card--selected' : ''}`} onClick={() => setTheme(tKey)}>
+                      {sel && <div className="ss-theme-check"><span className="material-symbols-outlined" style={{ fontSize: 13 }}>check</span></div>}
+                      <div className="ss-theme-thumb">
+                        {t.previewImageUrl
+                          ? <img src={t.previewImageUrl} alt={t.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          : <div className="ss-thumb-layout"><div className="ss-tl-bar" /><div className="ss-tl-hero" /><div className="ss-tl-grid"><div /><div /><div /></div></div>
+                        }
+                      </div>
+                      <p className="ss-theme-name">{t.name}</p>
+                      <p className="ss-theme-desc">{t.desc || t.description}</p>
+                      <div className={`ss-theme-btn ${sel ? 'ss-theme-btn--sel' : ''}`}>{sel ? 'Selected' : 'Select'}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="ss-footer" style={{ justifyContent: 'flex-end' }}>
+              <button className="sd-btn-primary" onClick={next} disabled={!theme}>Next step</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2 — Branding */}
+      {step === 2 && (
+        <div className="ss-body">
+          <div className="ss-step-content">
+            <h2 className="ss-step-title">Brand your store</h2>
+            <p className="ss-step-sub">Upload your logo and set your store's colours and typography.</p>
+            <div className="ss-branding-grid">
+              <div className="ss-brand-col">
+                <span className="ss-field-label">Logo</span>
+                <div className="ss-logo-zone" onClick={() => logoRef.current?.click()}>
+                  {branding.logoPreview
+                    ? <img src={branding.logoPreview} className="ss-logo-img" alt="logo" />
+                    : <div className="ss-logo-placeholder"><span className="material-symbols-outlined ss-logo-icon">add_photo_alternate</span><p className="ss-logo-hint">Upload logo</p><p className="ss-logo-hint-sub">PNG or SVG, max 2 MB</p></div>
+                  }
+                  <div className="ss-logo-overlay"><span className="material-symbols-outlined" style={{ fontSize: 22 }}>upload</span>Change logo</div>
+                  <input ref={logoRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files[0]; if (f) setBranding(b => ({ ...b, logoFile: f, logoPreview: URL.createObjectURL(f) })); }} />
+                </div>
+              </div>
+              <div className="ss-brand-col">
+                <div className="ss-field" style={{ marginBottom: 20 }}>
+                  <span className="ss-field-label">Typography</span>
+                  <div className="ss-font-options">
+                    {FONT_PAIR_OPTIONS.map(fp => (
+                      <button key={fp.key} className={`ss-font-opt ${branding.fontPair === fp.key ? 'ss-font-opt--active' : ''}`} onClick={() => setBranding(b => ({ ...b, fontPair: fp.key }))}>
+                        <div><p className="ss-font-opt-label">{fp.heading}</p><p className="ss-font-opt-desc">{fp.body}</p></div>
+                        <span className="ss-font-opt-tag">{fp.key}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="ss-field">
+                  <span className="ss-field-label">Colours</span>
+                  <div className="ss-color-rows">
+                    {[{ key: 'primaryColor', label: 'Primary' }, { key: 'secondaryColor', label: 'Secondary' }].map(c => (
+                      <div key={c.key} className="ss-color-item">
+                        <div className="ss-color-swatch" style={{ background: branding[c.key] }} />
+                        <div className="ss-color-text"><span className="ss-color-name">{c.label}</span><span className="ss-color-hex">{branding[c.key]}</span></div>
+                        <input type="color" className="ss-color-input" value={branding[c.key]} onChange={e => setBranding(b => ({ ...b, [c.key]: e.target.value }))} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="ss-footer">
+              <button className="sd-btn-secondary" onClick={back}>Back</button>
+              <button className="sd-btn-primary" style={{ marginLeft: 'auto' }} onClick={next}>Next step</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 3 — Hero */}
+      {step === 3 && (
+        <div className="ss-body">
+          <div className="ss-step-content">
+            <h2 className="ss-step-title">Hero banner</h2>
+            <p className="ss-step-sub">Add up to 5 slides for your store's main banner. Only slides with a title are saved.</p>
+            <div className="ss-slides-col">
+              {heroSlides.map((sl, idx) => (
+                <div key={idx} className="ss-slide-card">
+                  <div className="ss-slide-head">
+                    <span className="ss-slide-num">Slide {idx + 1}</span>
+                    {heroSlides.length > 1 && (
+                      <button className="ss-slide-del" onClick={() => removeSlide(idx)}>
+                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="ss-slide-row">
+                    <label htmlFor={`slide-img-${idx}`} className="ss-slide-img-sm">
+                      {sl.imagePreview
+                        ? <img src={sl.imagePreview} className="ss-slide-img-sm-preview" alt="" />
+                        : <div className="ss-slide-img-sm-ph"><span className="material-symbols-outlined">add_photo_alternate</span><span>Add image</span></div>
+                      }
+                      <input id={`slide-img-${idx}`} type="file" accept="image/*" style={{ display: 'none' }}
+                        onChange={e => { const f = e.target.files[0]; if (f) updateSlide(idx, 'imagePreview', URL.createObjectURL(f)); }} />
+                    </label>
+                    <div className="ss-slide-fields-right">
+                      <input className="sd-input" placeholder="Headline *" value={sl.title} onChange={e => updateSlide(idx, 'title', e.target.value)} />
+                      <input className="sd-input" placeholder="Sub-headline" value={sl.subtitle} onChange={e => updateSlide(idx, 'subtitle', e.target.value)} />
+                      <input className="sd-input" placeholder="Button text" value={sl.buttonText} onChange={e => updateSlide(idx, 'buttonText', e.target.value)} />
+                      <input className="sd-input" placeholder="Button link" value={sl.buttonLink} onChange={e => updateSlide(idx, 'buttonLink', e.target.value)} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {heroSlides.length < 5 && (
+                <button className="sd-btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={addSlide}>
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>add</span> Add slide
+                </button>
+              )}
+              <p className="ss-slide-count">{heroSlides.length} / 5 slides</p>
+            </div>
+            <div className="ss-footer">
+              <button className="sd-btn-secondary" onClick={back}>Back</button>
+              <button className="sd-btn-primary" style={{ marginLeft: 'auto' }} onClick={next}>Next step</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 4 — Store info */}
+      {step === 4 && (
+        <div className="ss-body">
+          <div className="ss-step-content">
+            <h2 className="ss-step-title">Store information</h2>
+            <p className="ss-step-sub">Tell shoppers about your brand and how to reach you.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label className="ss-field-label">Store name <span style={{ color: '#b91c1c' }}>*</span></label>
+                <input className="sd-input" placeholder="e.g. Eunike Fashion House" value={info.storeName} onChange={e => setInfo(i => ({ ...i, storeName: e.target.value }))} />
+                <p className="ss-field-hint">This becomes your store URL — e.g. eunikefashionhouse.kuluu-store.com</p>
+              </div>
+              <div>
+                <label className="ss-field-label">About your store</label>
+                <textarea className="sd-input" rows={3} style={{ height: 'auto', paddingTop: 10 }} placeholder="Describe your brand, products, and what makes you unique..." value={info.description} onChange={e => setInfo(i => ({ ...i, description: e.target.value }))} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div><label className="ss-field-label">Contact email</label><input className="sd-input" type="email" placeholder="hello@mystore.com" value={info.contactEmail} onChange={e => setInfo(i => ({ ...i, contactEmail: e.target.value }))} /></div>
+                <div><label className="ss-field-label">Contact phone</label><input className="sd-input" placeholder="+254 700 000 000" value={info.contactPhone} onChange={e => setInfo(i => ({ ...i, contactPhone: e.target.value }))} /></div>
+              </div>
+              <div><label className="ss-field-label">Store location</label><input className="sd-input" placeholder="e.g. Westlands, Nairobi" value={info.contactAddress} onChange={e => setInfo(i => ({ ...i, contactAddress: e.target.value }))} /></div>
+              <div><label className="ss-field-label">Google Maps embed URL <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional)</span></label><input className="sd-input" placeholder="https://maps.google.com/maps?q=..." value={info.mapEmbedUrl} onChange={e => setInfo(i => ({ ...i, mapEmbedUrl: e.target.value }))} /></div>
+              <div>
+                <label className="ss-field-label">Shipping policy</label>
+                <textarea className="sd-input" rows={2} style={{ height: 'auto', paddingTop: 10 }} placeholder="e.g. Free delivery within Nairobi for orders above KES 2,000..." value={info.shippingPolicy} onChange={e => setInfo(i => ({ ...i, shippingPolicy: e.target.value }))} />
+              </div>
+              <div>
+                <label className="ss-field-label">Social links <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional)</span></label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                  <input className="sd-input" placeholder="WhatsApp — +254 712 345 678" value={info.whatsApp} onChange={e => setInfo(i => ({ ...i, whatsApp: e.target.value }))} />
+                  <input className="sd-input" placeholder="Instagram — https://instagram.com/yourstore" value={info.instagram} onChange={e => setInfo(i => ({ ...i, instagram: e.target.value }))} />
+                  <input className="sd-input" placeholder="Facebook — https://facebook.com/yourstore" value={info.facebook} onChange={e => setInfo(i => ({ ...i, facebook: e.target.value }))} />
+                  <input className="sd-input" placeholder="TikTok — https://tiktok.com/@yourstore" value={info.tiktok} onChange={e => setInfo(i => ({ ...i, tiktok: e.target.value }))} />
+                  <input className="sd-input" placeholder="Twitter / X — https://twitter.com/yourstore" value={info.twitter} onChange={e => setInfo(i => ({ ...i, twitter: e.target.value }))} />
+                  <input className="sd-input" placeholder="YouTube — https://youtube.com/@yourstore" value={info.youtube} onChange={e => setInfo(i => ({ ...i, youtube: e.target.value }))} />
+                </div>
+              </div>
+              <div>
+                <label className="ss-field-label">Size guide <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional — fashion sellers only)</span></label>
+                <textarea className="sd-input" rows={3} style={{ height: 'auto', paddingTop: 10 }} placeholder={"S = Bust 34\", Waist 28\"\nM = Bust 36\", Waist 30\"\nL = Bust 38\", Waist 32\""} value={info.sizeGuide} onChange={e => setInfo(i => ({ ...i, sizeGuide: e.target.value }))} />
+              </div>
+              <div>
+                <label className="ss-field-label">Trust badges <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(shown on your storefront)</span></label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                  {badges.map((badge, idx) => (
+                    <div key={badge.type} className="ss-badge-row">
+                      <div className={`sd-toggle ${badge.enabled ? 'sd-toggle-on' : ''}`} onClick={() => setBadges(b => b.map((x, i) => i === idx ? { ...x, enabled: !x.enabled } : x))}><div className="sd-toggle-knob" /></div>
+                      <span className="material-symbols-outlined ss-badge-icon">{BADGE_META[badge.type].icon}</span>
+                      <span className="ss-badge-label">{BADGE_META[badge.type].label}</span>
+                      <input
+                        className="sd-input ss-badge-subtitle"
+                        placeholder="Subtitle shown to shoppers"
+                        value={badge.subtitle}
+                        disabled={!badge.enabled}
+                        onChange={e => setBadges(b => b.map((x, i) => i === idx ? { ...x, subtitle: e.target.value } : x))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span className="ss-field-label" style={{ margin: 0 }}>FAQs</span>
+                  <button className="sd-btn-secondary" style={{ padding: '5px 12px', fontSize: 12 }} onClick={addFaq}>+ Add FAQ</button>
+                </div>
+                {faqs.map((faq, idx) => (
+                  <div key={idx} className="ss-faq-item">
+                    <div className="ss-faq-item-head" onClick={() => toggleFaq(idx)}>
+                      <span className="ss-faq-q-text">{faq.question || `FAQ ${idx + 1}`}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button className="ss-slide-del" onClick={e => { e.stopPropagation(); removeFaq(idx); }}><span className="material-symbols-outlined" style={{ fontSize: 14 }}>delete</span></button>
+                        <span className={`ss-faq-chevron ${faqOpen[idx] ? 'ss-faq-chevron--open' : ''}`}>▾</span>
+                      </div>
+                    </div>
+                    {faqOpen[idx] && (
+                      <div className="ss-faq-body">
+                        <input className="sd-input" placeholder="Question" value={faq.question} onChange={e => updateFaq(idx, 'question', e.target.value)} style={{ marginBottom: 8 }} />
+                        <textarea className="sd-input" rows={2} style={{ height: 'auto', paddingTop: 8 }} placeholder="Answer" value={faq.answer} onChange={e => updateFaq(idx, 'answer', e.target.value)} />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="ss-footer">
+              <button className="sd-btn-secondary" onClick={back}>Back</button>
+              <button className="sd-btn-primary" style={{ marginLeft: 'auto' }} onClick={next}>Next step</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 5 — Publish */}
+      {step === 5 && (
+        <div className="ss-body">
+          <div className="ss-step-content">
+            <h2 className="ss-step-title">Ready to launch?</h2>
+            <p className="ss-step-sub">Review your choices then go live or save a draft to keep tweaking.</p>
+            {publishedStatus ? (
+              <div className="ss-published-banner">
+                <span className="material-symbols-outlined ss-published-icon">check_circle</span>
+                <div>
+                  <p className="ss-published-title">{publishedStatus === 'Active' ? 'Your store is live!' : 'Saved as draft'}</p>
+                  <p className="ss-published-sub">Taking you to your store dashboard…</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                {publishError && <div className="ss-pub-error"><span className="material-symbols-outlined" style={{ fontSize: 16 }}>error</span>{publishError}</div>}
+                <div className="ss-pub-options-card">
+                  <div className="ss-pub-option">
+                    <span className="material-symbols-outlined" style={{ fontSize: 28, color: '#0f6e56' }}>rocket_launch</span>
+                    <div className="ss-pub-option-text">
+                      <p className="ss-pub-opt-title">Go live now</p>
+                      <p className="ss-pub-opt-sub">Publish your store immediately. Shoppers can discover and buy from you right away.</p>
+                    </div>
+                    <button className="ss-pub-action-btn ss-pub-action-btn--teal" disabled={!!publishing} onClick={() => handlePublish('Active')}>
+                      {publishing === 'Active' ? 'Publishing…' : 'Publish'}
+                    </button>
+                  </div>
+                  <div className="ss-pub-divider" />
+                  <div className="ss-pub-option">
+                    <span className="material-symbols-outlined" style={{ fontSize: 28, color: '#9b9b9b' }}>draft</span>
+                    <div className="ss-pub-option-text">
+                      <p className="ss-pub-opt-title">Save as draft</p>
+                      <p className="ss-pub-opt-sub">Keep your store in preview mode. Only you can see it until you decide to go live.</p>
+                    </div>
+                    <button className="ss-pub-action-btn ss-pub-action-btn--outline" disabled={!!publishing} onClick={() => handlePublish('Preview')}>
+                      {publishing === 'Preview' ? 'Saving…' : 'Save draft'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="ss-footer">
+              {!publishedStatus && <button className="sd-btn-secondary" onClick={back}>Back</button>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ── My Store ── */
+const SdMyStoreScreen = ({ initialStatus = 'Active' }) => {
+  const { token } = useAuth();
+  const [subScreen, setSubScreen] = useState('overview');
+  const [configLoading, setConfigLoading] = useState(true);
+  const [saveError, setSaveError] = useState(null);
+  const [slidesSaving, setSlidesSaving] = useState(null);
+  const [toggling, setToggling] = useState(false);
+  const [storeStatus, setStoreStatus] = useState(initialStatus);
+  const [currentTheme, setCurrentTheme] = useState(null);
+  const [branding, setBranding] = useState({ primaryColor: '#D4AF37', secondaryColor: '#1A1A1A', fontPair: 'classic' });
+  const [info, setInfo] = useState({ storeName: '', description: '', contactEmail: '', contactPhone: '', contactAddress: '', mapEmbedUrl: '', shippingPolicy: '', instagram: '', facebook: '', twitter: '', youtube: '', tiktok: '', whatsApp: '', sizeGuide: '' });
+  const [badges, setBadges] = useState(DEFAULT_BADGES.map(b => ({ ...b })));
+  const [localSlides, setLocalSlides] = useState([]);
+  const [storeSlug, setStoreSlug] = useState(null);
+
+  useEffect(() => {
+    if (!token) { setConfigLoading(false); return; }
+    Promise.all([authApi.getStoreConfig({ token }), authApi.getHeroSlides({ token })])
+      .then(([cfgRes, slidesRes]) => {
+        if (cfgRes.success) {
+          setStoreStatus(typeof cfgRes.status === 'number' ? (cfgRes.status === 2 ? 'Active' : 'Inactive') : (cfgRes.status || initialStatus));
+          setCurrentTheme(cfgRes.themeSlug || null);
+          setStoreSlug(cfgRes.storeSlug || null);
+          if (cfgRes.primaryColor) setBranding(b => ({ ...b, primaryColor: cfgRes.primaryColor, secondaryColor: cfgRes.secondaryColor || b.secondaryColor, fontPair: cfgRes.fontPair || b.fontPair }));
+          setInfo(i => ({ ...i, storeName: cfgRes.storeName || '', description: cfgRes.about || '', contactEmail: cfgRes.contactEmail || '', contactPhone: cfgRes.contactPhone || '', contactAddress: cfgRes.contactAddress || '', mapEmbedUrl: cfgRes.mapEmbedUrl || '', shippingPolicy: cfgRes.shippingPolicy || '', instagram: cfgRes.instagram || '', facebook: cfgRes.facebook || '', twitter: cfgRes.twitter || '', youtube: cfgRes.youTube || '', tiktok: cfgRes.tikTok || '', whatsApp: cfgRes.whatsApp || '', sizeGuide: cfgRes.sizeGuide || '' }));
+          if (Array.isArray(cfgRes.badges) && cfgRes.badges.length > 0) {
+            setBadges(DEFAULT_BADGES.map(def => { const saved = cfgRes.badges.find(b => b.type === def.type); return saved ? { ...def, ...saved } : { ...def }; }));
+          }
+        }
+        if (slidesRes.success) {
+          setLocalSlides((slidesRes.data || []).map(s => ({ id: s.id, title: s.title, subtitle: s.subtitle, imageUrl: s.imageUrl, imagePreview: s.imageUrl || null, imageFile: null, imageError: null, focalX: s.focalPointX ?? 50, focalY: s.focalPointY ?? 50, buttonText: s.buttonText, buttonLink: s.buttonLink, sortOrder: s.sortOrder })));
+        }
+      })
+      .finally(() => setConfigLoading(false));
+  }, [token]);
+
+  const handleToggleStatus = async () => {
+    setToggling(true);
+    const res = await authApi.toggleStoreStatus({ token });
+    if (res.success) setStoreStatus(prev => prev === 'Active' ? 'Inactive' : 'Active');
+    setToggling(false);
+  };
+
+  const handleSaveBranding = async () => {
+    setSaveError(null);
+    const res = await authApi.updateStoreBranding({ token, primaryColor: branding.primaryColor, secondaryColor: branding.secondaryColor, fontPair: branding.fontPair });
+    if (!res.success) { setSaveError(res.error || 'Failed to save branding.'); return; }
+    setSubScreen('overview');
+  };
+
+  const handleSaveInfo = async () => {
+    setSaveError(null);
+    const res = await authApi.updateStoreInfo({ token, storeName: info.storeName, about: info.description, contactEmail: info.contactEmail, contactPhone: info.contactPhone, contactAddress: info.contactAddress, mapEmbedUrl: info.mapEmbedUrl, shippingPolicy: info.shippingPolicy, instagram: info.instagram, facebook: info.facebook, twitter: info.twitter, youtube: info.youtube, tiktok: info.tiktok, whatsApp: info.whatsApp, sizeGuide: info.sizeGuide, badges });
+    if (!res.success) { setSaveError(res.error || 'Failed to save info.'); return; }
+    setSubScreen('overview');
+  };
+
+  const addLocalSlide = async () => {
+    const sortOrder = localSlides.length + 1;
+    const res = await authApi.addHeroSlide({ token, title: '', subtitle: '', imageUrl: '', buttonText: 'Shop now', buttonLink: '/shop', sortOrder });
+    if (res.success) setLocalSlides(s => [...s, { id: res.slide?.id, title: '', subtitle: '', imageUrl: '', imagePreview: null, imageFile: null, imageError: null, focalX: 50, focalY: 50, buttonText: 'Shop now', buttonLink: '/shop', sortOrder }]);
+  };
+
+  const removeLocalSlide = async (idx) => {
+    const slide = localSlides[idx];
+    if (slide.id) await authApi.deleteHeroSlide({ token, id: slide.id });
+    setLocalSlides(s => s.filter((_, i) => i !== idx));
+  };
+
+  const handleSlideDone = async (idx) => {
+    const slide = localSlides[idx];
+    if (!slide.id) return;
+    setSlidesSaving(idx);
+    let imageUrl = slide.imageUrl || '';
+    if (slide.imageFile) {
+      const upRes = await authApi.uploadHeroSlideImage({ token, file: slide.imageFile });
+      if (upRes.success) {
+        imageUrl = upRes.url;
+        setLocalSlides(s => s.map((sl, i) => i === idx ? { ...sl, imageUrl, imageFile: null } : sl));
+      }
+    }
+    await authApi.updateHeroSlide({ token, id: slide.id, title: slide.title, subtitle: slide.subtitle, buttonText: slide.buttonText, buttonLink: slide.buttonLink, imageUrl, sortOrder: slide.sortOrder, focalPointX: slide.focalX, focalPointY: slide.focalY });
+    setSlidesSaving(null);
+  };
+
+  const updateLocalSlide = (idx, field, val) => setLocalSlides(s => s.map((sl, i) => i === idx ? { ...sl, [field]: val } : sl));
+  const isLive = storeStatus === 'Active';
+
+  if (configLoading) return <div className="ms-screen" style={{ justifyContent: 'center', padding: 60, color: '#9aada5' }}>Loading store…</div>;
+
+  return (
+    <div className="ms-screen">
+      {subScreen === 'overview' && (<>
+        <div className="ms-page-header">
+          <div><h2 className="ms-page-title">My Store</h2><p className="ms-page-sub">Manage your storefront appearance and settings.</p></div>
+          <button className={`ms-btn ${isLive ? 'ms-btn--danger' : 'ms-btn--teal'}`} onClick={handleToggleStatus} disabled={toggling}>
+            {toggling ? 'Updating…' : isLive ? 'Take offline' : 'Go live'}
+          </button>
+        </div>
+        <div className={`ms-status-banner ${isLive ? 'ms-status-banner--live' : 'ms-status-banner--preview'}`}>
+          <div className={`ms-status-dot ${isLive ? 'ms-status-dot--live' : 'ms-status-dot--preview'}`} />
+          <div className="ms-status-text">
+            <p className="ms-status-title">{isLive ? 'Store is live' : 'Store is in preview'}</p>
+            <p className="ms-status-sub">{isLive ? 'Shoppers can discover and buy from your store.' : 'Only you can see your store right now.'}</p>
+          </div>
+        </div>
+        {storeSlug && (
+          <div className="ms-store-url-card">
+            <span className="material-symbols-outlined ms-store-url-icon">link</span>
+            <div className="ms-store-url-body">
+              <p className="ms-store-url-label">Your store URL</p>
+              <p className="ms-store-url-value">{storeSlug}.kuluu-store.com</p>
+            </div>
+            <div className="ms-store-url-actions">
+              <button className="ms-url-btn" onClick={() => navigator.clipboard.writeText(`https://${storeSlug}.kuluu-store.com`)}>
+                <span className="material-symbols-outlined">content_copy</span>
+                Copy
+              </button>
+              <button className="ms-url-btn" onClick={() => window.open(`http://${storeSlug}.localhost:3000`, '_blank')}>
+                <span className="material-symbols-outlined">open_in_new</span>
+                Preview
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="ms-summary-grid">
+          {[
+            { label: 'Theme',       icon: 'palette',       detail: currentTheme || 'Not set',                                              action: 'change-theme'  },
+            { label: 'Branding',    icon: 'brush',         detail: 'Colors & typography',                                                  action: 'edit-branding' },
+            { label: 'Hero banner', icon: 'view_carousel', detail: `${localSlides.length} slide${localSlides.length !== 1 ? 's' : ''}`,    action: 'manage-hero'   },
+            { label: 'Store info',  icon: 'info',          detail: 'About, contact, FAQs',                                                 action: 'edit-info'     },
+          ].map(c => (
+            <div key={c.action} className="ms-summary-card">
+              <span className="material-symbols-outlined ms-summary-icon">{c.icon}</span>
+              <div className="ms-summary-body">
+                <p className="ms-summary-label">{c.label}</p>
+                <p className="ms-summary-detail">{c.detail}</p>
+              </div>
+              <button className="ms-summary-link" onClick={() => setSubScreen(c.action)}>Edit →</button>
+            </div>
+          ))}
+        </div>
+      </>)}
+
+      {subScreen === 'change-theme' && (<>
+        <div className="ms-page-header">
+          <div><h2 className="ms-page-title">Change theme</h2><p className="ms-page-sub">Switch your storefront template.</p></div>
+          <button className="ms-back-link" onClick={() => setSubScreen('overview')}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span> Back</button>
+        </div>
+        {STORE_THEMES.map(t => (
+          <div key={t.key} className="ms-theme-card">
+            <div className="ms-theme-thumb">
+              <div className="ss-thumb-layout" style={{ background: '#f1f4f1' }}><div className="ss-tl-bar" /><div className="ss-tl-hero" /><div className="ss-tl-grid"><div /><div /><div /></div></div>
+            </div>
+            <div className="ms-theme-details">
+              <p className="ms-theme-label">Template</p>
+              <p className="ms-theme-name">{t.name}</p>
+              <span className="ms-theme-cat-tag">{t.category}</span>
+              <p className="ms-theme-desc">{t.desc}</p>
+              {currentTheme === t.key && <span className="ms-current-badge">Current</span>}
+              {currentTheme !== t.key && (
+                <button className="ms-switch-btn" onClick={async () => { const res = await authApi.updateStoreTheme({ token, themeSlug: t.key }); if (res.success) { setCurrentTheme(t.key); setSubScreen('overview'); } }}>Apply theme</button>
+              )}
+            </div>
+          </div>
+        ))}
+      </>)}
+
+      {subScreen === 'edit-branding' && (<>
+        <div className="ms-page-header">
+          <div><h2 className="ms-page-title">Branding</h2><p className="ms-page-sub">Update colours and typography.</p></div>
+          <button className="ms-back-link" onClick={() => { setSubScreen('overview'); setSaveError(null); }}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span> Back</button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label className="ss-field-label">Typography</label>
+            <div className="ss-font-options">
+              {FONT_PAIR_OPTIONS.map(fp => (
+                <button key={fp.key} className={`ss-font-opt ${branding.fontPair === fp.key ? 'ss-font-opt--active' : ''}`} onClick={() => setBranding(b => ({ ...b, fontPair: fp.key }))}>
+                  <div><p className="ss-font-opt-label">{fp.heading}</p><p className="ss-font-opt-desc">{fp.body}</p></div>
+                  <span className="ss-font-opt-tag">{fp.key}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="ss-field-label">Colours</label>
+            <div className="ss-color-rows">
+              {[{ key: 'primaryColor', label: 'Primary' }, { key: 'secondaryColor', label: 'Secondary' }].map(c => (
+                <div key={c.key} className="ss-color-item">
+                  <div className="ss-color-swatch" style={{ background: branding[c.key] }} />
+                  <div className="ss-color-text"><span className="ss-color-name">{c.label}</span><span className="ss-color-hex">{branding[c.key]}</span></div>
+                  <input type="color" className="ss-color-input" value={branding[c.key]} onChange={e => setBranding(b => ({ ...b, [c.key]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        {saveError && <div className="ms-save-error"><span className="material-symbols-outlined" style={{ fontSize: 14 }}>error</span> {saveError}</div>}
+        <div className="ms-save-footer">
+          <button className="ms-btn ms-btn--outline" onClick={() => { setSubScreen('overview'); setSaveError(null); }}>Cancel</button>
+          <button className="ms-btn ms-btn--teal" onClick={handleSaveBranding}>Save changes</button>
+        </div>
+      </>)}
+
+      {subScreen === 'manage-hero' && (<>
+        <div className="ms-page-header">
+          <div><h2 className="ms-page-title">Hero banner</h2><p className="ms-page-sub">Edit your storefront hero slides.</p></div>
+          <button className="ms-back-link" onClick={() => setSubScreen('overview')}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span> Back</button>
+        </div>
+        {localSlides.length === 0 && (
+          <div className="ms-empty-state">
+            <span className="material-symbols-outlined ms-empty-icon">view_carousel</span>
+            <p className="ms-empty-title">No slides yet</p>
+            <p className="ms-empty-sub">Add your first hero slide to make your store stand out.</p>
+          </div>
+        )}
+        {localSlides.map((sl, idx) => (
+          <div key={idx} className="ms-slide-card">
+            <div className="ms-slide-card-head">
+              <span className="ms-slide-num">Slide {idx + 1}</span>
+              <button className="ms-slide-del" onClick={() => removeLocalSlide(idx)} title="Delete slide">
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>
+              </button>
+            </div>
+            <div className="ms-slide-body">
+              <label htmlFor={`ms-slide-img-${idx}`} className="ms-slide-img-zone">
+                {sl.imagePreview
+                  ? <img src={sl.imagePreview} className="ms-slide-img-preview" alt="" />
+                  : <div className="ms-slide-img-ph">
+                      <span className="material-symbols-outlined">add_photo_alternate</span>
+                      <span>Click to add image</span>
+                    </div>
+                }
+                <input id={`ms-slide-img-${idx}`} type="file" accept="image/*" style={{ display: 'none' }}
+                  onChange={e => {
+                    const f = e.target.files[0];
+                    if (!f) return;
+                    const objectUrl = URL.createObjectURL(f);
+                    const img = new window.Image();
+                    img.onload = () => {
+                      if (img.naturalWidth < 1200 || img.naturalHeight < 800) {
+                        URL.revokeObjectURL(objectUrl);
+                        setLocalSlides(s => s.map((sl2, i) => i === idx ? { ...sl2, imageFile: null, imageError: `Too small — ${img.naturalWidth}×${img.naturalHeight}px. Minimum 1200×800px required.` } : sl2));
+                      } else {
+                        setLocalSlides(s => s.map((sl2, i) => i === idx ? { ...sl2, imageFile: f, imagePreview: objectUrl, imageError: null } : sl2));
+                      }
+                    };
+                    img.src = objectUrl;
+                  }}
+                />
+              </label>
+              <div className="ms-slide-fields">
+                <input className="sd-input" placeholder="Headline" value={sl.title} onChange={e => updateLocalSlide(idx, 'title', e.target.value)} />
+                <input className="sd-input" placeholder="Sub-headline" value={sl.subtitle} onChange={e => updateLocalSlide(idx, 'subtitle', e.target.value)} />
+                <input className="sd-input" placeholder="Button text" value={sl.buttonText} onChange={e => updateLocalSlide(idx, 'buttonText', e.target.value)} />
+                <input className="sd-input" placeholder="Button link e.g. /shop" value={sl.buttonLink} onChange={e => updateLocalSlide(idx, 'buttonLink', e.target.value)} />
+              </div>
+            </div>
+            {sl.imageError && <p className="ms-slide-img-error"><span className="material-symbols-outlined" style={{ fontSize: 13 }}>error</span> {sl.imageError}</p>}
+            {sl.imageFile && <p className="ms-slide-img-pending"><span className="material-symbols-outlined" style={{ fontSize: 13 }}>upload</span> Image ready to upload — click Save slide</p>}
+            <div className="ms-slide-card-footer">
+              <button className="ms-btn ms-btn--sm ms-btn--teal" disabled={slidesSaving === idx} onClick={() => handleSlideDone(idx)}>
+                {slidesSaving === idx ? 'Saving…' : 'Save slide'}
+              </button>
+            </div>
+          </div>
+        ))}
+        {localSlides.length < 5 && (
+          <button className="ms-btn ms-btn--outline" style={{ alignSelf: 'flex-start', marginTop: 8 }} onClick={addLocalSlide}>
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>add</span> Add slide
+          </button>
+        )}
+      </>)}
+
+      {subScreen === 'edit-info' && (<>
+        <div className="ms-page-header">
+          <div><h2 className="ms-page-title">Store information</h2><p className="ms-page-sub">Update your store details and contact info.</p></div>
+          <button className="ms-back-link" onClick={() => { setSubScreen('overview'); setSaveError(null); }}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span> Back</button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div>
+            <label className="ss-field-label">Store name <span style={{ color: '#b91c1c' }}>*</span></label>
+            <input className="sd-input" placeholder="e.g. Eunike Fashion House" value={info.storeName} onChange={e => setInfo(i => ({ ...i, storeName: e.target.value }))} />
+            <p className="ss-field-hint">Changing this updates your store URL slug.</p>
+          </div>
+          <div><label className="ss-field-label">About your store</label><textarea className="sd-input" rows={3} style={{ height: 'auto', paddingTop: 10 }} value={info.description} onChange={e => setInfo(i => ({ ...i, description: e.target.value }))} placeholder="Describe your brand…" /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div><label className="ss-field-label">Contact email</label><input className="sd-input" type="email" value={info.contactEmail} onChange={e => setInfo(i => ({ ...i, contactEmail: e.target.value }))} /></div>
+            <div><label className="ss-field-label">Contact phone</label><input className="sd-input" value={info.contactPhone} onChange={e => setInfo(i => ({ ...i, contactPhone: e.target.value }))} /></div>
+          </div>
+          <div><label className="ss-field-label">Store location</label><input className="sd-input" placeholder="e.g. Westlands, Nairobi" value={info.contactAddress} onChange={e => setInfo(i => ({ ...i, contactAddress: e.target.value }))} /></div>
+          <div><label className="ss-field-label">Google Maps embed URL <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional)</span></label><input className="sd-input" placeholder="https://maps.google.com/maps?q=..." value={info.mapEmbedUrl} onChange={e => setInfo(i => ({ ...i, mapEmbedUrl: e.target.value }))} /></div>
+          <div><label className="ss-field-label">Shipping policy</label><textarea className="sd-input" rows={2} style={{ height: 'auto', paddingTop: 10 }} value={info.shippingPolicy} onChange={e => setInfo(i => ({ ...i, shippingPolicy: e.target.value }))} /></div>
+          <div>
+            <label className="ss-field-label">Social links <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional)</span></label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+              <input className="sd-input" placeholder="WhatsApp — +254 712 345 678" value={info.whatsApp} onChange={e => setInfo(i => ({ ...i, whatsApp: e.target.value }))} />
+              <input className="sd-input" placeholder="Instagram — https://instagram.com/yourstore" value={info.instagram} onChange={e => setInfo(i => ({ ...i, instagram: e.target.value }))} />
+              <input className="sd-input" placeholder="Facebook — https://facebook.com/yourstore" value={info.facebook} onChange={e => setInfo(i => ({ ...i, facebook: e.target.value }))} />
+              <input className="sd-input" placeholder="TikTok — https://tiktok.com/@yourstore" value={info.tiktok} onChange={e => setInfo(i => ({ ...i, tiktok: e.target.value }))} />
+              <input className="sd-input" placeholder="Twitter / X — https://twitter.com/yourstore" value={info.twitter} onChange={e => setInfo(i => ({ ...i, twitter: e.target.value }))} />
+              <input className="sd-input" placeholder="YouTube — https://youtube.com/@yourstore" value={info.youtube} onChange={e => setInfo(i => ({ ...i, youtube: e.target.value }))} />
+            </div>
+          </div>
+          <div>
+            <label className="ss-field-label">Size guide <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(optional — fashion sellers only)</span></label>
+            <textarea className="sd-input" rows={3} style={{ height: 'auto', paddingTop: 10 }} placeholder={"S = Bust 34\", Waist 28\"\nM = Bust 36\", Waist 30\"\nL = Bust 38\", Waist 32\""} value={info.sizeGuide} onChange={e => setInfo(i => ({ ...i, sizeGuide: e.target.value }))} />
+          </div>
+          <div>
+            <label className="ss-field-label">Trust badges <span style={{ fontWeight: 400, color: '#6b6b6b' }}>(shown on your storefront)</span></label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+              {badges.map((badge, idx) => (
+                <div key={badge.type} className="ss-badge-row">
+                  <div className={`sd-toggle ${badge.enabled ? 'sd-toggle-on' : ''}`} onClick={() => setBadges(b => b.map((x, i) => i === idx ? { ...x, enabled: !x.enabled } : x))}><div className="sd-toggle-knob" /></div>
+                  <span className="material-symbols-outlined ss-badge-icon">{BADGE_META[badge.type].icon}</span>
+                  <span className="ss-badge-label">{BADGE_META[badge.type].label}</span>
+                  <input
+                    className="sd-input ss-badge-subtitle"
+                    placeholder="Subtitle shown to shoppers"
+                    value={badge.subtitle}
+                    disabled={!badge.enabled}
+                    onChange={e => setBadges(b => b.map((x, i) => i === idx ? { ...x, subtitle: e.target.value } : x))}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        {saveError && <div className="ms-save-error"><span className="material-symbols-outlined" style={{ fontSize: 14 }}>error</span> {saveError}</div>}
+        <div className="ms-save-footer">
+          <button className="ms-btn ms-btn--outline" onClick={() => { setSubScreen('overview'); setSaveError(null); }}>Cancel</button>
+          <button className="ms-btn ms-btn--teal" onClick={handleSaveInfo}>Save changes</button>
+        </div>
+      </>)}
+    </div>
+  );
+};
+
 /* ── Seller dashboard shell ── */
 const SellerDashboard = ({ user, logout }) => {
   const { token } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [sellerProfile, setSellerProfile] = useState(null);
+  const [storeReady, setStoreReady] = useState(false);
+  const [completedStatus, setCompletedStatus] = useState(null);
 
   useEffect(() => {
     authApi.getSellerProfile({ token }).then(res => { if (res.success) setSellerProfile(res); });
+    authApi.getStoreConfig({ token }).then(res => {
+      if (res.success && res.setupStep >= 5) {
+        setStoreReady(true);
+        setCompletedStatus(res.status === 2 ? 'Active' : 'Inactive');
+      }
+    });
   }, [token]);
 
   const mainNavItems = [
@@ -2832,16 +3589,18 @@ const SellerDashboard = ({ user, logout }) => {
     { key: 'reports',   icon: 'bar_chart',     label: 'Reports'    },
   ];
 
-  const pageTitle = { dashboard: 'Dashboard', products: 'Products', inventory: 'Inventory', orders: 'Orders', books: 'Books', reports: 'Reports', profile: 'Profile & settings' }[activeNav];
+  const pageTitle = { dashboard: 'Dashboard', products: 'Products', inventory: 'Inventory', orders: 'Orders', books: 'Books', reports: 'Reports', profile: 'Profile & settings', 'store-setup': 'Set up your shop', 'my-store': 'My Store' }[activeNav];
 
   const renderScreen = () => {
-    if (activeNav === 'dashboard') return <SdDashboardScreen />;
-    if (activeNav === 'products')  return <SdProductsScreen />;
-    if (activeNav === 'inventory') return <SdInventoryScreen />;
-    if (activeNav === 'orders')    return <SdOrdersScreen />;
-    if (activeNav === 'books')     return <SdBooksScreen />;
-    if (activeNav === 'reports')   return <SdReportsScreen />;
-    if (activeNav === 'profile')   return <SdProfileScreen onProfileLoaded={setSellerProfile} />;
+    if (activeNav === 'dashboard')   return <SdDashboardScreen />;
+    if (activeNav === 'products')    return <SdProductsScreen />;
+    if (activeNav === 'inventory')   return <SdInventoryScreen />;
+    if (activeNav === 'orders')      return <SdOrdersScreen />;
+    if (activeNav === 'books')       return <SdBooksScreen />;
+    if (activeNav === 'reports')     return <SdReportsScreen />;
+    if (activeNav === 'profile')     return <SdProfileScreen onProfileLoaded={setSellerProfile} />;
+    if (activeNav === 'store-setup') return <SdStoreSetupScreen onComplete={(status) => { setCompletedStatus(status); setStoreReady(true); setActiveNav('my-store'); }} />;
+    if (activeNav === 'my-store')    return <SdMyStoreScreen initialStatus={completedStatus || 'Active'} />;
     return null;
   };
 
@@ -2868,16 +3627,31 @@ const SellerDashboard = ({ user, logout }) => {
               <span>{item.label}</span>
             </button>
           ))}
+          {storeReady && (
+            <button
+              className={`sd-nav-item ${activeNav === 'my-store' ? 'sd-nav-active' : ''}`}
+              onClick={() => setActiveNav('my-store')}
+            >
+              <span className="material-symbols-outlined sd-nav-icon">storefront</span>
+              <span>My Store</span>
+            </button>
+          )}
         </nav>
 
         <div className="sd-sidebar-bottom">
-          <div className="sd-shop-cta">
-            <span className="material-symbols-outlined sd-cta-lock">lock</span>
-            <div>
-              <p className="sd-cta-title">Set up your shop</p>
-              <p className="sd-cta-sub">Unlock your online storefront</p>
-            </div>
-          </div>
+          {!storeReady && (
+            <button
+              className="sd-shop-cta"
+              style={{ cursor: 'pointer', opacity: 1, width: '100%', background: 'none', border: '1.5px dashed #0f6e56', textAlign: 'left' }}
+              onClick={() => setActiveNav('store-setup')}
+            >
+              <span className="material-symbols-outlined sd-cta-lock" style={{ color: '#0f6e56' }}>storefront</span>
+              <div>
+                <p className="sd-cta-title" style={{ color: '#005440' }}>Set up your shop</p>
+                <p className="sd-cta-sub">Unlock your online storefront</p>
+              </div>
+            </button>
+          )}
         </div>
       </aside>
 
