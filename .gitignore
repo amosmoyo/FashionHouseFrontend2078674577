@@ -39,5 +39,8 @@ Thumbs.db
 # Vite cache
 .vite
 
+# Dev-only image uploads (not for production)
+public/uploads/
+
 # Test coverage
 coverage

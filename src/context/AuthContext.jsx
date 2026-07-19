@@ -1,11 +1,11 @@
 import { createContext, useContext, useReducer, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi } from '../services/api';
+import { authApi, setUnauthorizedHandler } from '../services/api';
 
 const IDLE_TIMEOUT_MS = 3 * 60 * 1000;
 const REFRESH_BEFORE_EXPIRY_MS = 60 * 1000;
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   token: 'kuluu_token',
   role: 'kuluu_role',
   user: 'kuluu_user',
@@ -110,8 +110,16 @@ export function AuthProvider({ children }) {
   const refreshTimerRef = useRef(null);
   const idleTimerRef = useRef(null);
   const navigateRef = useRef(null);
-  const stateRef = useRef(state); // always points to latest state — avoids stale closures
+  const stateRef = useRef(state);
   stateRef.current = state;
+
+  /* ── Clear auth state without navigating (used for isFirstLogin flow) ── */
+  const clearAuth = useCallback(() => {
+    clearTimeout(refreshTimerRef.current);
+    clearTimeout(idleTimerRef.current);
+    clearSession();
+    dispatch({ type: 'AUTH_LOGOUT' });
+  }, []);
 
   /* ── Logout — reads from stateRef so it never goes stale ── */
   const logout = useCallback(async (role) => {
@@ -130,6 +138,11 @@ export function AuthProvider({ children }) {
     clearSession();
     dispatch({ type: 'AUTH_LOGOUT' });
   }, []); // no deps — always reads fresh state via stateRef
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => logout());
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
   /* ── Refresh — reads from stateRef ── */
   const attemptRefresh = useCallback(async () => {
@@ -193,15 +206,20 @@ logout(role);
   const isAuthenticated = !!state.token;
 
   return (
-    <AuthContext.Provider value={{ ...state, isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ ...state, isAuthenticated, login, logout, clearAuth }}>
       <NavigateSetter navigateRef={navigateRef} />
       {children}
     </AuthContext.Provider>
   );
 }
 
+const AUTH_FALLBACK = { token: null, role: null, user: null, refreshToken: null, expiration: null, isAuthenticated: false, loading: false, login: () => {}, logout: () => {}, clearAuth: () => {} };
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  if (!ctx) {
+    if (import.meta.env.DEV) console.warn('useAuth: called outside AuthProvider — returning safe fallback');
+    return AUTH_FALLBACK;
+  }
   return ctx;
 }

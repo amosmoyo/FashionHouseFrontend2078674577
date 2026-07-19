@@ -9,6 +9,7 @@ import Login from './pages/Login/Login';
 import SellerLogin from './pages/SellerLogin/SellerLogin';
 import AdminLogin from './pages/AdminLogin/AdminLogin';
 import Dashboard from './pages/Dashboard/Dashboard';
+import AdminDashboard from './pages/AdminDashboard/AdminDashboard';
 
 function App() {
   return (
@@ -21,6 +22,14 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/seller-login" element={<SellerLogin />} />
         <Route path="/admin-login" element={<AdminLogin />} />
+        <Route
+          path="/admin-dashboard"
+          element={
+            <ProtectedRoute>
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/dashboard"
           element={
